@@ -1,0 +1,23 @@
+{
+  "name": "liberhack-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "next": "^16.4.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "^16.4.6",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^4.3.0"
+  }
+}
