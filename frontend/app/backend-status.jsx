@@ -2,13 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const labels = {
-  checking: "Checking backend connection…",
-  connected: "Backend connected",
-  unavailable: "Backend unavailable",
-};
-
-export default function BackendStatus() {
+export default function BackendStatus({ labels }) {
   const [status, setStatus] = useState("checking");
 
   useEffect(() => {
@@ -50,8 +44,8 @@ export default function BackendStatus() {
   }, []);
 
   return (
-    <p role="status" className="text-sm font-medium text-stone-700">
-      {labels[status]}
+    <p role="status" className={"api-status api-status-" + status}>
+      <span aria-hidden="true" />{labels[status]}
     </p>
   );
 }

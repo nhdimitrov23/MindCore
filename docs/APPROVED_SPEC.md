@@ -2,26 +2,26 @@
 
 ## Scope
 
-**Fine Print — The People’s Firewall** helps Bulgarian consumers check subscription add-ons against their own rules. The first milestone is a local laptop demo with pasted text and three working features.
+**Fine Print — The People’s Firewall** helps consumers compare a subscription advertisement with the pricing terms for the same offer. The current milestone is a local tool for pasted Bulgarian or English excerpts. Selecting and rehearsing the judge demo is a later step.
 
 | Feature | Required behavior |
 | --- | --- |
-| Personal Constitution | Save and edit a rule against recurring charges after a promotion or a maximum monthly add-on price in euros. Restore the saved rules on reload. |
-| Interrogation | Accept pasted ad and terms text in separate inputs. Show the advertised promise next to the applicable billing detail and link the result to exact excerpts. |
-| Reverse Test | Show whether each selected rule is met, conflicts with the offer, or has insufficient evidence. Recompute when the user runs the test with a changed rule or source text. |
+| Claim comparison | Show the advertised promise beside the corresponding terms. Report whether the prices match, the terms add a condition, the prices conflict, or the evidence is insufficient. Every shown excerpt comes from the pasted text. |
+| Personal rules | Save and edit the rule against recurring charges or a maximum monthly price in euros. Apply selected rules separately from the claim comparison. |
+| Editable follow-up | Prepare one question or proposed change using relevant wording from the review. The consumer can edit it and copy it for their own use. |
 
-The product roadmap includes photo scanning, Butterfly Effect, Counter-Contract, and Resistance Network.
+The billing checks cover clearly stated monthly euro prices and what happens when a promotion ends. The roadmap includes photo scanning, the broader power-imbalance score, and community contributions.
 
 ## Experience and design
 
-- Use Bulgarian for the product interface. Start with **„Моите условия“**, place the ad and terms side by side on wide screens, and put the verdict and its evidence below. Stack the panels on small screens.
-- Give the screen a cinematic 3D treatment with perspective, layered surfaces, and directional light. Keep editable text, controls, and evidence on front-facing surfaces with strong contrast.
-- Keep motion brief and tied to the result. Selecting a finding highlights its supporting excerpt. Respect reduced-motion preferences and pair every verdict color with a readable label.
-- Use visible keyboard focus and large type for projection.
+- Open in English and offer a visible EN / BG switch. Remember the interface preference across reloads. Keep the review on screen when the language changes.
+- Accept both input languages independently of the interface setting. Preserve quotations as written and show explanations in the selected interface language.
+- Lead with the two sources in a print-inspired layout. Use typographic hierarchy and color to help readers connect findings with their evidence. Stack the sources on narrow screens and support keyboard access and reduced motion.
+- Keep pasted text and any edited follow-up in the current review session.
 
 ## Acceptance
 
-- The real Vivacom example conflicts with the rule against recurring charges. The real A1 Уча.се example meets it. Show the evidence and applicable offer for each.
-- Compare supported monthly add-on prices to the user's euro cap. Changed inputs produce a freshly computed result. Missing, ambiguous, or mismatched evidence produces **„Недостатъчно данни“**.
-- Verify keyboard operation, saved rules across a reload, and session-only handling of pasted offer text.
-- Pass backend checks, frontend lint, production build, and a clean-clone laptop rehearsal. Reserve three hours for checks, fixes, and rehearsal before the Sunday submission deadline.
+- Both existing Bulgarian reference cases retain their expected personal-rule results. English excerpts and mixed-language source pairs are covered by the backend checks.
+- Separate a disclosed charge from a price contradiction. Leave incomplete, ambiguous, or mismatched source pairs inconclusive. Clicking evidence selects the exact substring in the original input.
+- An editable follow-up contains the supporting excerpts. The language switch preserves the inputs and results, and a reload restores the language and rules.
+- Pass backend regression checks, frontend lint, and the production build. Verify the live page with keyboard navigation and at a narrow viewport.

@@ -8,6 +8,10 @@ const nextConfig = {
         source: "/api/health",
         destination: new URL("/health", backendUrl).href,
       },
+      {
+        source: "/api/reverse-test",
+        destination: new URL("/reverse-test", backendUrl).href,
+      },
     ];
   },
 };

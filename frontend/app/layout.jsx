@@ -1,14 +1,14 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "LiberHack",
-  description: "LiberHack development foundation",
+  title: "Fine Print — The People’s Firewall",
+  description: "Compare an advertised promise with the terms of the offer.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="bg-stone-100 font-sans text-stone-950">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

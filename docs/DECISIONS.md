@@ -1,8 +1,10 @@
 # Decisions
 
-- Build **Fine Print — The People’s Firewall**, a Bulgarian consumer-protection tool. Lead the demo with the Reverse Test and ship the Personal Constitution, Interrogation, and Reverse Test as one workflow.
-- Use pasted source text and two kinds of personal billing rules for subscription add-ons. Tie each finding to the user’s chosen rule and exact supporting evidence.
-- Use a Bulgarian-first interface with cinematic 3D styling and a small amount of motion. Layered depth frames the comparison. Brief transitions support the evidence interaction and respect reduced motion.
-- Reuse Next.js, React, Tailwind, FastAPI, and Pydantic. Run the laptop demo locally using deterministic billing checks and dated source material.
-- Use MIT for the team’s original code. Record third-party sources and their applicable terms separately.
-- Develop on one computer at a time. The active developer verifies the shared branch, documents the handoff, and shares the pushed commit SHA before another computer takes over.
+- Build **Fine Print — The People’s Firewall** as a Bulgarian consumer-protection tool. Lead the redesigned flow with evidence comparison and a concrete follow-up.
+- Pair the detector and a narrow version of Counter-Contract. The initial follow-up is an editable question or proposal with supporting excerpts. Defer the overall power-imbalance score.
+- Support English and Bulgarian independently for document input and interface text. Use English on first load and remember later choices. Keep source quotations verbatim.
+- Keep the two saved personal billing rules. Display the relationship between the ad and terms separately from whether the offer meets an individual's rule.
+- Use a print-inspired, evidence-first layout. Use existing Next.js, React, Tailwind, FastAPI, and Pydantic dependencies for local processing.
+- Retain the two sourced Bulgarian reference cases for testing. Decide the judging case separately.
+- Use MIT for the team's original code and attribute third-party source material separately.
+- Develop on one computer at a time. Verify the shared branch and send the pushed commit SHA before the next developer takes over.
