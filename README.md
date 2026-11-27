@@ -2,27 +2,51 @@
 
 A consumer tool for comparing subscription advertisements with their terms. Paste English or Bulgarian excerpts, inspect the evidence, and prepare a follow-up. The interface supports English and Bulgarian independently from the source language. See the [project brief](docs/PROJECT_BRIEF.md) and [approved specification](docs/APPROVED_SPEC.md).
 
-## Local setup on Windows
+## Local setup
 
-Run these CMD commands from the root of your clone. The reference environment is Node.js 24, npm 12, and Python 3.14.
+Run these commands from the root of your clone. The reference environment is Node.js 24, npm 12, and Python 3.14.
+
+**Linux (Bash)**
+
+If `python3` points to a different version, use `python3.14` to create the virtual environment.
+
+```bash
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+```
+
+**Windows (CMD)**
 
 ```cmd
 py -3.14 -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+```
+
+Install the frontend dependencies on either platform.
+
+```text
 npm --prefix frontend ci
 ```
 
 ## Run
 
-Use two CMD windows at the repository root. Start the backend in one window.
+Use two terminals at the repository root. Start FastAPI in the first terminal.
+
+**Linux (Bash)**
+
+```bash
+backend/.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+**Windows (CMD)**
 
 ```cmd
 backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Start the frontend in the other window.
+Start Next.js in the second terminal on either platform.
 
-```cmd
+```text
 npm --prefix frontend run dev
 ```
 
@@ -30,16 +54,39 @@ Open [Fine Print](http://127.0.0.1:3000). Use **Load a public example** to try e
 
 ## Verify
 
-Run these commands before starting the frontend or after stopping it.
+Run the backend dependency check and tests from the repository root.
+
+**Linux (Bash)**
+
+```bash
+backend/.venv/bin/python -m pip check
+backend/.venv/bin/python -m unittest backend.test_reverse_test -v
+```
+
+**Windows (CMD)**
 
 ```cmd
 backend\.venv\Scripts\python.exe -m pip check
 backend\.venv\Scripts\python.exe -m unittest backend.test_reverse_test -v
+```
+
+Run the frontend checks on either platform. Stop the Next.js dev server before building.
+
+```text
 npm --prefix frontend run lint -- --max-warnings=0
 npm --prefix frontend run build
 ```
 
 With both services running, check the health endpoints.
+
+**Linux (Bash)**
+
+```bash
+curl --fail --show-error --include http://127.0.0.1:8000/health
+curl --fail --show-error --include http://127.0.0.1:3000/api/health
+```
+
+**Windows (CMD)**
 
 ```cmd
 curl.exe --fail --show-error --include http://127.0.0.1:8000/health
