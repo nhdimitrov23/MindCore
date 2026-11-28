@@ -1,7 +1,12 @@
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from html import escape
 from threading import Barrier
+from unittest.mock import patch
 from urllib.parse import urlencode
+
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from backend import db
 from backend.main import app
@@ -116,6 +121,9 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertEqual(sponsor.post(f"/slots/{slot_id}/reserve").status_code, 403)
 
     def test_participant_filters_use_utc_start_and_keep_selection_after_booking(self):
+        dsn = os.environ["DATABASE_URL"]
+        options = conninfo_to_dict(dsn)["options"] + " -cTimeZone=Europe/Sofia"
+        self.enterContext(patch.dict(os.environ, DATABASE_URL=make_conninfo(dsn, options=options)))
         self.start = self.start.replace(hour=22)
         specialist = self.login("specialist")
         matching = self.publish(specialist, "sponsored")
@@ -124,17 +132,18 @@ class MilestoneThreeTests(DatabaseTestCase):
         person = self.login("person")
         day = self.start.date().isoformat()
         query = urlencode({"day": day, "kind": "sponsored"})
+        reservation = f"/slots/{matching}/reserve?{query}"
         dashboard = person.get(f"/slots?{query}")
         self.assertEqual(dashboard.status_code, 200)
         page = dashboard.get_data(as_text=True)
         self.assertIn(f'value="{day}"', page)
         self.assertIn('value="sponsored" selected', page)
-        self.assertIn(f'/slots/{matching}/reserve?', page)
+        self.assertIn(f'action="{escape(reservation)}"', page)
         self.assertNotIn(f'/slots/{next_day}/reserve', page)
         self.assertNotIn(f'/slots/{other_kind}/reserve', page)
 
         booked = person.post(
-            f"/slots/{matching}/reserve?{query}",
+            reservation,
             data={"csrf_token": form_token(dashboard)},
         )
         self.assertEqual(booked.status_code, 303)

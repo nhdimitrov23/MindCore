@@ -18,7 +18,8 @@
 All four types use the same reservation workflow. Standard and reduced amounts go fully to the specialist. Only sponsored reservations debit the shared fund or increase the funded-booking count. All amounts and money movements are simulated. The reduced type uses the same duration as Standard in this demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
-- **Should have.** Time and format filters and a repeatable demo reset.
+- **Browsing.** Participants can filter available slots by UTC start date and one of the four booking types. The help page explains sign-in, booking, and what the simulated fund covers.
+- **Should have.** A repeatable demo reset and an appointment format filter if format is added to the slot data.
 - **Later.** Public signup, live payments, real specialist verification, anonymous requests, trainees, recurring subsidies, and validation of the funding model. Therapy delivery, diagnosis, chatbots, and emergency triage are outside the platform scope.
 
 ## Architecture and security

@@ -18,3 +18,4 @@
 | 2026-11-28 | Use one transaction for sponsored reservations, the shared fund debit, and the funding ledger. Scope sponsor totals to the signed-in account. | Prevents partial or double charges and keeps participant details out of sponsor views. |
 | 2026-11-28 | Mark sponsored slots as unavailable when the fund cannot cover them. | The page reflects the current balance, and the transaction guard covers stale pages and simultaneous bookings. |
 | 2026-11-28 | Show and focus a confirmation after a successful publish or reservation. Animate its appearance only when the browser allows motion. | The demo makes the result of each action clear and respects the user's motion preference. |
+| 2026-11-28 | Filter available slots by UTC start date and booking type. Keep the selected filters after a successful booking. | UTC matches the publish form and displayed times. Participants can continue browsing while seeing their new reservation. |

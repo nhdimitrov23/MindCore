@@ -1,27 +1,27 @@
 ## Where we are
 
-M4 makes the existing booking demo easier to follow. The dashboards emphasize appointment types, and the participant can see proposed prices and fund coverage before booking. Successful publishes and reservations show a focused confirmation. The sponsor dashboard emphasizes the simulated balance and funded count. The next milestone is M5, browse and supporting pages.
+M5 adds participant filters for UTC start date and booking type, along with a Bulgarian page that explains the demo. The selected filters remain visible after booking, and the reservation appears in its own panel. The next milestone is M6, verification and demo setup.
 
 ## Works and verified
 
-- All 19 tests passed with local PostgreSQL 18.7. The suite covers the four prices, role checks, sponsor isolation, competing reservations and debits, and rollback on a failed ledger write. Updated tests also verify that a successful notice is consumed once and a failed retry clears any pending success.
-- Chromium verified the full sponsored booking flow at 390 px, the two-column dashboard at 1280 px, the keyboard skip link, visible focus, pending state, inline error and empty states, the confirmation and balance colors, and reduced motion. The simulated €1 fee and €40 coverage were visible, the fund went from €400 to €360, and the funded count went from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry. The sponsor view showed aggregate totals only.
+- All 22 tests passed with local PostgreSQL 18.7. New cases cover filtering by UTC date across midnight with the database session in Sofia time, malformed input, preserving filters after booking, and the public help route. The suite still covers role checks, competing reservations and debits, and rollback on a failed ledger write.
+- Chromium at 390 px verified keyboard submission of the filters, the empty result, clearing filters with a mouse, finding and booking the sponsored slot by keyboard, and navigating to and from the help page. The simulated fund went from €400 to €360 and the funded count went from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry.
 - Ruff, Python dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The live health endpoint returned HTTP 200. Tests and the browser walkthrough used disposable schemas and preserved persistent demo data.
 
 ## Broken or unfinished
 
-- Restart the development Flask process to load M4. Use the existing schema and demo accounts. Check the current local fund balance before rehearsing.
-- The final Python dependency advisory audit and jury rehearsal remain open. The M4 browser walkthrough ran on Arch Linux. Windows setup and screen-reader use were outside this run.
+- Restart Flask to load M5. Use the existing schema and demo accounts. Check the local demo fund balance before rehearsal.
+- The final Python dependency advisory audit and jury rehearsal remain open. Browser verification ran on Arch Linux in Chromium. Windows setup and screen-reader use still need verification.
 
 ## Exact next task
 
-1. Approve **M5 — Browse and supporting pages (1 hour)** before editing. Start with the participant's available-slot view in `backend/slots.py` and `backend/templates/slots.html`. Add a useful time filter if it fits the existing model. Add basic fictional specialist details or static supporting pages as time allows.
-2. Verify that a participant can find and book the published demo slot with keyboard or mouse on mobile. Check empty results, preserved filter values, and the existing sponsored booking flow.
-3. Keep the booking POST and role checks working. Potential risks include time zone boundaries hiding slots and public details implying professional verification. The current slot data has no appointment format field.
+1. Approve **M6 — Verification and demo setup (3 hours)** before editing. Start with `backend/requirements.txt`, the README setup and demo steps, and the existing tests. Audit pinned Python dependencies. Recheck sign-in, roles, form protection, accessibility, and the claims ledger.
+2. Rehearse the full sponsored booking on Arch Linux from a clean, disposable demo database. The sponsor balance and count should change once. Record the setup, checks, and rehearsal result in the README and handoff.
+3. Rehearse the UTC date step and ensure the demo fund has sufficient balance. Keep persistent demo data intact while verifying fresh setup. Prepare a backup recording during the stabilization window.
 
 ## Decisions made since the last handoff
 
-- Successful publish and reserve actions show a focused confirmation on the resulting page. Only that notice animates, and the animation respects the browser's reduced-motion preference. See [DECISIONS.md](DECISIONS.md).
+- The participant's filters use the start date in UTC and the existing booking type. A successful booking keeps the selected filters and shows the new booking in its own panel. See [DECISIONS.md](DECISIONS.md).
 
 ## Environment
 
@@ -31,9 +31,9 @@ M4 makes the existing booking demo easier to follow. The dashboards emphasize ap
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. M4 is local at this handoff. Its pushed base is the M3 commit `77ae57596b1d6e89c28b3de5af4e32c6871959f6`. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. GitHub contains the M5 app changes at `bd37f7f62e7e19c71d6fd4ff419ba98c8d1ca8ed`. At this handoff, follow-up test and documentation edits are local. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status
 
-**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot of type **Финансиран**. Look for **Часът е публикуван.** Sign out, sign in as `person@dead-air.example`, and reserve that slot. Look for **Резервацията е потвърдена.** and the slot under **Вашите резервации**. Sign out and sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.
+**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot of type **Финансиран**. Sign out and sign in as `person@dead-air.example`. Set **Дата (UTC)** and **Финансиран**, select **Покажете часовете**, and reserve the matching slot. Check **Резервацията е потвърдена.** and **Вашите резервации**. Sign out and sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.

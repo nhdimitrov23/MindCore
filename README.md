@@ -1,12 +1,12 @@
 # Dead Air
 
-Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build includes seeded sign-in, slot publishing, four simulated booking types, and aggregate sponsor totals. See the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
+Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build includes seeded sign-in, slot publishing, browsing by UTC date and booking type, and aggregate sponsor totals. See the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
 
 The original split frontend and API were consolidated into one Python Flask app. Flask renders Jinja templates, serves plain CSS, and returns JSON. There is no separate frontend build or server. [Decisions](docs/DECISIONS.md)
 
 | Service | Local address | Purpose |
 | --- | --- | --- |
-| Flask | [127.0.0.1:8000](http://127.0.0.1:8000/) | `GET /` renders the Bulgarian status page. `GET /health` returns `{"status":"ok"}`. |
+| Flask | [127.0.0.1:8000](http://127.0.0.1:8000/) | `GET /` renders the Bulgarian status page. `GET /how-it-works` explains the demo. `GET /health` returns `{"status":"ok"}`. |
 | PostgreSQL 18.7 | `127.0.0.1:5432` | Docker Compose service `db`. Data stays in the named volume `postgres-data`. |
 
 ## Run the app
@@ -49,7 +49,7 @@ backend\.venv-dead-air\Scripts\python.exe -m pip check
 backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api -v
 ```
 
-The three tests cover the homepage, stylesheet, and JSON health response.
+The route tests cover the homepage, stylesheet, demo help page, and JSON health response.
 
 ## PostgreSQL in Docker
 
@@ -187,7 +187,7 @@ After the database is configured and Flask is running, open [Dead Air](http://12
 
 1. Sign in as `sponsor@dead-air.example` and note the fund balance and funded booking count.
 2. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot with type **Финансиран**. The page shows **Часът е публикуван.**
-3. Sign out, sign in as `person@dead-air.example`, and find the same slot. Check the proposed €1 platform fee and the €40 covered by the fund. Reserve it and look for **Резервацията е потвърдена.** The slot appears under **Вашите резервации**.
+3. Sign out and sign in as `person@dead-air.example`. Choose the slot's **Дата (UTC)** and type **Финансиран**, then select **Покажете часовете**. Check the proposed €1 platform fee and the €40 covered by the fund. Reserve it and look for **Резервацията е потвърдена.** The slot appears under **Вашите резервации**.
 4. Sign back in as the sponsor. The fund should be €40 lower and the funded count one higher. A fresh demo fund goes from €400 to €360 on its first sponsored booking.
 
 The [approved specification](docs/SPEC.md#scope) lists the four prices. Standard, reduced, and donated bookings leave sponsor totals as they were. Sponsored slots display an unavailable message when the fund cannot cover the specialist payment.
