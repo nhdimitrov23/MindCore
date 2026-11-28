@@ -4,7 +4,7 @@ Dead Air is a coordination platform for funded, confidential appointments in spe
 
 ## PostgreSQL in Docker
 
-Run the database commands from the repository root. The Compose service uses the official PostgreSQL 18.7 image, listens on `127.0.0.1:5432`, and stores data in a named volume. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
+Run the database commands from the repository root with Docker Compose 2.23.1 or later. Compose starts one PostgreSQL 18.7 container on `127.0.0.1:5432` with a named volume. On an empty volume it creates `dead_air` and its dedicated non-superuser owner, `dead_air_app`. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
 
 ### Windows CMD
 
@@ -17,11 +17,11 @@ if not exist .env copy .env.example .env
 notepad .env
 ```
 
-Set `POSTGRES_PASSWORD` in `.env` to a private password for the container's `postgres` admin account. Save and close the editor. Git ignores `.env`.
+In the local `.env`, set `POSTGRES_PASSWORD` for the `postgres` admin account and a different `DEAD_AIR_APP_PASSWORD` for `dead_air_app`. Save and close the editor. Git ignores `.env`.
 
 ```cmd
 docker compose up --wait db
-docker compose exec db psql -U postgres -d postgres -c "SELECT version();"
+docker compose exec db psql -h 127.0.0.1 -U dead_air_app -d dead_air -W -c "SELECT current_database(), current_user;"
 ```
 
 ### Arch Linux demo laptop
@@ -36,16 +36,20 @@ sudo docker compose version
 test -f .env || cp .env.example .env
 ```
 
-Set the private `POSTGRES_PASSWORD` in `.env` on the demo laptop.
+In the local `.env`, set `POSTGRES_PASSWORD` for the admin account and a separate `DEAD_AIR_APP_PASSWORD` for the app role.
 
 ```bash
 sudo docker compose up --wait db
-sudo docker compose exec db psql -U postgres -d postgres -c 'SELECT version();'
+psql -h 127.0.0.1 -U dead_air_app -d dead_air -W -c 'SELECT current_database(), current_user;'
 ```
 
-### Create the application database
+At the prompt use the app role password. The result should show `dead_air` and `dead_air_app`.
 
-Run `docker compose exec db psql -U postgres -d postgres` on Windows or `sudo docker compose exec db psql -U postgres -d postgres` on Arch. At the `postgres=#` prompt, run these lines one at a time on the first setup. For `\password`, enter a separate password for the application role and finish both prompts before running the next line.
+### Existing volumes
+
+PostgreSQL initializes the database, role, and passwords only on an empty volume. If the existing volume already has `dead_air` and `dead_air_app`, put that role's current password in `DEAD_AIR_APP_PASSWORD` and keep using the volume.
+
+If an older volume was started before the database and role were created, open the admin prompt with `docker compose exec db psql -U postgres -d postgres` (prefix it with `sudo` on Arch). Run the missing setup commands one at a time. Use the app password at the `\password` prompt.
 
 ```sql
 CREATE ROLE dead_air_app LOGIN;
@@ -54,9 +58,7 @@ CREATE DATABASE dead_air OWNER dead_air_app;
 \q
 ```
 
-The application connection will use database `dead_air`, user `dead_air_app`, and host `127.0.0.1` on port `5432`. Keep the application password private. M1 adds the application connection and migrations.
-
-To stop the database, run `docker compose stop db` on Windows or `sudo docker compose stop db` on Arch. Start it again with `docker compose up --wait db`, using `sudo` on Arch. The volume keeps the database and roles between runs. The admin password in `.env` initializes a fresh volume.
+If the database already exists without the expected owner, run `ALTER DATABASE dead_air OWNER TO dead_air_app;` from the admin prompt. Stop the container with `docker compose stop db` (or `sudo docker compose stop db` on Arch) to retain the volume and its data.
 
 ## Windows CMD setup
 
@@ -68,17 +70,63 @@ py -3.14 -m venv backend\.venv-dead-air
 backend\.venv-dead-air\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
+## Arch Linux app setup
+
+Run these commands from the repository root. The app was checked on Arch with Node.js 24.22.3, npm 12.2.3, and Python 3.14.10.
+
+```bash
+npm --prefix frontend ci
+python -m venv backend/.venv-dead-air
+backend/.venv-dead-air/bin/python -m pip install -r backend/requirements.txt
+```
+
+## Apply migrations and seed the demo
+
+After starting PostgreSQL and installing application dependencies, set `DATABASE_URL` in the shell that runs the backend commands. Use the form `postgresql://dead_air_app:<url-encoded-password>@127.0.0.1:5432/dead_air`. The Python commands read the shell variable. Use the app role password from `DEAD_AIR_APP_PASSWORD` in the URL. Compose reads both database passwords from the root `.env`.
+
+In Bash on Arch Linux, enter the URL at the hidden prompt.
+
+```bash
+read -r -s -p 'DATABASE_URL: ' DATABASE_URL
+printf '\n'
+export DATABASE_URL
+backend/.venv-dead-air/bin/python -m backend.db migrate
+backend/.venv-dead-air/bin/python -m backend.db seed
+backend/.venv-dead-air/bin/python -m unittest backend.test_database -v
+```
+
+On Windows CMD, enter the URL at the prompt in a private terminal. CMD shows the input.
+
+```cmd
+set /p "DATABASE_URL=Enter DATABASE_URL: "
+backend\.venv-dead-air\Scripts\python.exe -m backend.db migrate
+backend\.venv-dead-air\Scripts\python.exe -m backend.db seed
+backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_database -v
+```
+
+The seed prompts for a local demo password of at least 12 characters and creates fictional accounts for the person, specialist, and sponsor, plus a simulated fund. It stores salted password hashes. Rerunning the seed preserves existing accounts and any fund balance. The integration tests run in a temporary schema in the local database and remove it on exit. They leave the demo accounts, bookings, and fund untouched.
+
+Run migrations from `backend/migrations/` in filename order through the command above. Once a migration has run, add a new numbered file for future schema changes.
+
 ## Start both servers
 
-Run the backend in one CMD window.
+Run the backend in one terminal.
+
+**Arch Linux**
+
+```bash
+backend/.venv-dead-air/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+**Windows CMD**
 
 ```cmd
 backend\.venv-dead-air\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Run the frontend in another CMD window.
+Run the frontend in a second terminal on either platform.
 
-```cmd
+```text
 npm --prefix frontend run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
@@ -86,7 +134,19 @@ Open [the local frontend](http://127.0.0.1:3000) and look for **Връзката
 
 The frontend and API health check use local defaults. To change the frontend origin, set `FRONTEND_ORIGIN` in the backend’s CMD window before starting Uvicorn. To change the API origin, put `NEXT_PUBLIC_API_URL` in `frontend/.env.local` and restart Next.js. A value prefixed with `NEXT_PUBLIC_` is visible to browsers.
 
-## Verify
+## Verify the app
+
+Run the build with the frontend dev server stopped. Start both servers before the health request.
+
+**Arch Linux**
+
+```bash
+backend/.venv-dead-air/bin/python -m pip check
+npm --prefix frontend run build
+curl --fail --show-error --include -H 'Origin: http://127.0.0.1:3000' http://127.0.0.1:8000/health
+```
+
+**Windows CMD**
 
 ```cmd
 backend\.venv-dead-air\Scripts\python.exe -m pip check
