@@ -2,3 +2,10 @@
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-11-28 | Use the documented Bulgarian access case and seeded demo accounts and transactions. | The team confirmed organizer acceptance of labelled simulated workflow data grounded in a real Bulgarian case. |
+| 2026-11-28 | Cover four booking types, with one sponsored booking as the live walkthrough. | The team wants all four types. One shared flow keeps the demonstration focused. |
+| 2026-11-28 | Use a simulated €40 sponsor debit and treat the €1 participant fee separately. | Shows the fund accounting without suggesting a real provider rate or proven operating model. |
+| 2026-11-28 | Run PostgreSQL in Docker from M1. Pause setup on Computer #1 and continue development and demo validation on Arch Linux. | Both platforms can use the same pinned image. Provision the database and secrets locally on the active laptop. |
+| 2026-11-28 | Follow the team's six-build roadmap and reduce the estimates to fit the remaining time. | This preserves the sequence of work and the six-hour freeze before submission. |
+| 2026-11-28 | Use seeded adult accounts and structured inputs. Defer unstructured requests and real verification. | The prototype can prove its coordination flow without collecting sensitive information. |
+| 2026-11-28 | Make M1 database-only. Put login, role enforcement, and the slot workflow in M2. | The receiving computer can establish and verify the database before starting the app features. |

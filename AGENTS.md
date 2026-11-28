@@ -8,6 +8,13 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 Stack: Next.js, React (JavaScript/JSX), Tailwind CSS; Python, FastAPI, Pydantic.
 Add Motion, GSAP and React Three Fiber only as docs/DESIGN.md allows.
 
+## Database and demo environment
+Use PostgreSQL in Docker for persistence from the first database milestone.
+Use Windows CMD on Windows and a shell on Arch Linux. The active development checkout and jury demo run on Arch Linux.
+Before the demo, document and verify Arch Linux setup in README.md.
+Cover runtime versions, Docker installation and PostgreSQL container startup, a dedicated local database and role,
+environment variables, migrations, demo seeding, starting both servers, and the full booking smoke test.
+
 ## Jury rubric (check every milestone against it)
 A. Technical mastery and security, 30%. All code is written during the event; work started earlier scores 0.
 B. Radical critical thinking, 30%. A false claim is penalised.
@@ -38,7 +45,7 @@ Bonus: a responsibly documented vulnerability in an existing system.
 - Every milestone plan states an estimate in hours.
   If the work passes 1.5 times the estimate, stop and report.
 
-## Git rules (Windows CMD, shared branch main, one active coder)
+## Git rules (shared branch main, one active coder)
 Verify identity and state before any change:
   git rev-parse --show-toplevel
   git remote get-url origin
