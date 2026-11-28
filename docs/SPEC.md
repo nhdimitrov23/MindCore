@@ -2,20 +2,20 @@
 
 ## Demo
 
-1. A seeded specialist signs in and publishes a sponsored appointment.
-2. A seeded adult signs in, sees the four booking types, and books the sponsored appointment. The app confirms the booking and records the simulated charge and funding in one transaction.
-3. A seeded sponsor signs in and sees the available fund balance decrease by €40 and the funded-booking count increase by one. The sponsor sees aggregate figures.
+1. A demo administrator issues a first-session voucher to an eligible fictional participant. The seeded specialist publishes a future sponsored appointment.
+2. The participant finds the appointment on the UTC calendar, applies the voucher, and confirms the simulated €1 checkout. The app records the booking, charge, and funding in one transaction and shows a receipt.
+3. With one seeded sponsor, the sponsor dashboard shows a €40 drop in the available balance and one additional funded booking. When multiple sponsors contribute, their combined debit is €40.
 
 ## Scope
 
-| Simulated booking type | Person pays | Specialist receives | Funding source |
+| Simulated booking type | Person pays before optional discounts | Specialist receives | Session funding |
 | --- | ---: | ---: | --- |
-| Standard | €40 | €40 | Person |
-| Reduced | €20 | €20 | Person |
-| Sponsored | €1 | €40 | Shared fund covers the specialist payment. The €1 is a proposed platform fee. |
+| Standard | €41 (€40 session + €1 platform fee) | €40 | Person |
+| Reduced | €21 (€20 session + €1 platform fee) | €20 | Person |
+| Sponsored with first-session voucher | €1 (€0 session + €1 platform fee) | €40 | Shared sponsor funds |
 | Specialist-donated | €0 | €0 | Specialist volunteers the time. |
 
-All four types use the same reservation workflow. Standard and reduced amounts go fully to the specialist. Only sponsored reservations debit the shared fund or increase the funded-booking count. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
+The €1 platform fee is charged once per paid participant checkout. Donated sessions and redeemed package visits are €0 at booking. Sponsor funds cover first-session vouchers and eligible sponsor-funded discounts. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
 - **Homepage and registration.** The Bulgarian homepage explains Dead Air and links to sign-in and registration. Registration requires an email, a password of at least eight characters, and an 18+ declaration. It offers participant and therapist accounts. Therapist accounts require approval before publishing. Age and email verification are outside this release.

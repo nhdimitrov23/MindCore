@@ -27,22 +27,23 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Works and verified
 
-- All 24 tests passed with PostgreSQL 18.7. They cover missing and mismatched CSRF tokens, session expiry and replacement, role checks, UTC filtering, competing reservations and debits, and rollback after a failed ledger insert.
-- The Arch rehearsal used a fresh virtual environment and a disposable schema in the running PostgreSQL service. The CLI applied two migrations, applied zero on the second run, and seeded the demo. Chromium at 390 px verified publishing, keyboard filtering and booking, and the sponsor change from €400 to €360 and from 0 to 1 funded booking. PostgreSQL contained one booking and one €40 ledger entry. `/health` returned HTTP 200.
+- All 68 tests passed with the city discovery changes and disposable PostgreSQL 18.7. Coverage includes saved-city discovery and overrides, UTC calendar availability, voucher checkout, role checks, competing bookings and debits, cancellation, and rollback after a failed ledger insert.
+- Mobile Chromium and Leaflet verified the saved Burgas view, a temporary Varna search, the nationwide view, and map focus with fictional specialists. The browser test blocked external tiles.
+- During the earlier M6 Arch rehearsal, Chromium at 390 px verified publishing, keyboard filtering and booking, and the sponsor change from €400 to €360 and from 0 to 1 funded booking. PostgreSQL contained one booking and one €40 ledger entry. `/health` returned HTTP 200.
 - Axe-core 4.14.1 reported zero automated violations across 11 page states, including the first frame of the confirmation animation. The browser checks also covered keyboard focus, validation errors, empty results, and reduced motion.
-- Pip-audit 2.10.1 found no known PyPI advisories in the 14 resolved runtime packages on 28 November 2026. Ruff, dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The two public case sources were checked against the [claims ledger](CLAIMS.md).
+- At M6, pip-audit 2.10.1 found no known PyPI advisories in the 14 resolved runtime packages on 28 November 2026. Ruff, dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed for that checkpoint. The two public case sources were checked against the [claims ledger](CLAIMS.md).
 - For this handoff, Docker Compose validated `.env.example` and resolved a single `db` service on `127.0.0.1:5432`. Bash and Fish loaded the example URL with both Unix and Windows line endings. The real `.env` is Git-ignored.
 
 ## Broken or unfinished
 
 - Run the macOS and Windows setup on the receiving machines. The Docker Desktop instructions were checked against official documentation, and the verified live rehearsal was on Arch Linux.
-- The final team rehearsal, backup recording, and live screen-reader check remain open.
+- The jury laptop still needs a team browser rehearsal of the current voucher and demo-card flow, a backup recording, and a live screen-reader check.
 
 ## Exact next task
 
 1. On the next computer, switch to its own clone on `main` and pull after these docs are shared. Follow the [platform setup](../README.md#2-install-and-start-docker). Place the backed-up `.env` beside `compose.yaml` and start one `db` service. Expected results are a healthy container and an app login as `dead_air_app`.
 2. Set up the Python environment and confirm the project’s .env includes DATABASE_URL. Migrate the database, then run `python -m backend.db seed` on a fresh volume and choose a shared demo sign-in password at the prompt. Start Flask, check `/health`, and sign in with a fictional account. The backup carries settings. The database volume, accounts, bookings, and fund are local to each computer.
-3. Use the [jury walkthrough](../README.md#jury-rehearsal-on-arch-linux) and the [claims ledger](CLAIMS.md). Check the current fund balance, rehearse one new sponsored booking, and record a backup run with fictional accounts.
+3. Use the [sponsored booking walkthrough](../README.md#try-a-sponsored-booking) and the [claims ledger](CLAIMS.md). Create a fictional admin if needed, issue a first-session voucher to an eligible participant, check the fund balance, and rehearse the €1 simulated checkout. Record a backup run with fictional accounts.
 
 ## Decisions made since the last handoff
 
@@ -61,4 +62,9 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Demo status
 
-**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot of type **Финансиран**. Sign out and sign in as `person@dead-air.example`. Set **Дата (UTC)** and **Финансиран**, select **Покажете часовете**, and reserve the matching slot. Check **Резервацията е потвърдена.** and **Вашите резервации**. Sign out and sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.
+**Sponsored booking flow:** The voucher path passed PostgreSQL integration tests. Start Flask and follow the [README walkthrough](../README.md#try-a-sponsored-booking).
+
+1. Sign in as a demo administrator, open `/admin/checkout`, and issue a first-session voucher to a fictional participant with no prior uncancelled booking.
+2. Record the sponsor's starting balance and funded count. Sign in as the approved demo specialist and publish a future **Финансиран** slot in UTC.
+3. Sign in as the voucher recipient, select the date and start time, and enter the code. Review the €1 total, then select **Попълни демо карта** and **Плати 1 €**. Check the confirmed receipt and the entry under **Вашите резервации**.
+4. With one seeded sponsor, verify the balance drops by €40 and the funded count rises by one. If several sponsors cover the booking, check their combined €40 debit.

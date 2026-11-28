@@ -34,7 +34,10 @@ class AppTests(unittest.TestCase):
             self.assertEqual(response.mimetype, "text/css")
 
     def test_home_links_to_bulgarian_help_page(self):
-        self.assertIn('href="/how-it-works"', self.client.get("/").get_data(as_text=True))
+        home = self.client.get("/").get_data(as_text=True)
+        navigation = home.partition("<nav ")[2].partition("</nav>")[0]
+        self.assertIn('href="/how-it-works"', navigation)
+        self.assertNotIn('href="#', navigation)
         response = self.client.get("/how-it-works")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)

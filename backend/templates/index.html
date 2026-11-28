@@ -4,8 +4,7 @@
     <header class="home-header home-content">
       <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
       <nav class="home-nav" aria-label="Основна навигация">
-        <a href="#about">За нас</a>
-        <a href="#how-it-works">Как работи</a>
+        <a href="{{ url_for('how_it_works') }}">Как работи</a>
         <a href="{{ url_for('slots.therapist_map') }}">Карта на специалистите</a>
         <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
         <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>

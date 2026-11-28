@@ -314,12 +314,16 @@ python -m unittest discover -s backend -v
 
 ### Try a sponsored booking
 
-Use [Dead Air](http://127.0.0.1:8000/) and the fictional sign-in password chosen when seeding.
+Start PostgreSQL and Flask with the current migrations applied. For a fresh database, [seed the demo accounts](#set-up-the-demo-account-password) and [create a demo administrator](#create-the-first-administrator). The steps below use the seeded sponsor, approved specialist, and participant.
 
-1. Sign in as `sponsor@dead-air.example` and note the fund balance and funded booking count.
-2. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot with type **Финансиран** and look for **Часът е публикуван.**
-3. Sign out and sign in as `person@dead-air.example`. Choose the slot's **Дата (UTC)** and type **Финансиран**, then select **Покажете часовете**. Check the proposed €1 platform fee and the €40 covered by the fund. Book the slot and look for **Резервацията е потвърдена.** and the slot under **Вашите резервации**.
-4. Sign back in as the sponsor. One sponsored booking should reduce the balance by €40 and increase the funded count by one. A freshly seeded fund goes from €400 to €360 on its first sponsored booking.
+1. At [Dead Air](http://127.0.0.1:8000/), sign in as the demo administrator and open **Ваучери, кодове и пакети**. Enter `person@dead-air.example` and an unused fictional code such as `DEMO-FIRST`. Select **Ваучер за първа среща** and click **Издайте**. Confirm the code appears under **Последно издадени кодове**. The voucher belongs to the selected participant. For a rehearsal on an existing database, use a fictional participant with no prior uncancelled booking and issue the code to that account.
+2. Select **Към администрацията**, sign out, and sign in as `sponsor@dead-air.example`. Note **Наличност във фонда** and **Финансирани резервации**. For the single-sponsor rehearsal, the fund needs at least €40.
+3. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot of type **Финансиран** and look for **Часът е публикуван.** Note the slot's UTC date and start time.
+4. Sign out and sign in as the participant. Select the slot's UTC date on the calendar and click its start time in the **Финансиран** group. Enter the code in **Ваучер за първа среща** and select **Прегледайте сумата**. Check that the session subtotal is €0 and the total due is the €1 platform fee.
+5. Select **Попълни демо карта** and then **Плати 1 €**. The receipt should show **Резервацията е потвърдена** and **Общо демо плащане** of €1. Select **Към резервациите** and check that the slot appears under **Вашите резервации**.
+6. Sign back in as the sponsor. For a fresh seed with one sponsor, the simulated balance should go from €400 to €360 and the funded count from 0 to 1. If several sponsors cover the booking, their balances should fall by €40 in total.
+
+The default simulated participant totals are €41 for a standard session (€40 base price plus €1 platform fee), €21 for a reduced session (€20 plus €1), €1 for a sponsored session with a first-session voucher, and €0 for a specialist-donated session.
 
 ### Jury rehearsal on Arch Linux
 
