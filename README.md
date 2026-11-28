@@ -1,203 +1,308 @@
 # Dead Air
 
-Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build includes seeded sign-in, slot publishing, browsing by UTC date and booking type, and aggregate sponsor totals. See the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
+Dead Air is a Bulgarian demo for scheduling and funding fictional specialist appointments. Flask serves the pages and JSON from the host computer. Docker Compose runs one service, PostgreSQL.
 
-The original split frontend and API were consolidated into one Python Flask app. Flask renders Jinja templates, serves plain CSS, and returns JSON. There is no separate frontend build or server. [Decisions](docs/DECISIONS.md)
-
-| Service | Local address | Purpose |
-| --- | --- | --- |
-| Flask | [127.0.0.1:8000](http://127.0.0.1:8000/) | `GET /` renders the Bulgarian status page. `GET /how-it-works` explains the demo. `GET /health` returns `{"status":"ok"}`. |
-| PostgreSQL 18.7 | `127.0.0.1:5432` | Docker Compose service `db`. Data stays in the named volume `postgres-data`. |
-
-## Run the app
-
-Run all commands from the root of your clone. Use Python 3.14. The backend versions are pinned in [backend/requirements.txt](backend/requirements.txt). The homepage and health endpoint work before PostgreSQL is set up. Connect PostgreSQL and export `DATABASE_URL` in the Flask terminal to use sign-in, booking, and sponsor views.
-
-### Arch Linux (Bash or Fish)
-
-Create the virtual environment and install packages once per checkout. Run the last command to start an existing setup.
-
-```bash
-python -m venv backend/.venv-dead-air
-backend/.venv-dead-air/bin/python -m pip install -r backend/requirements.txt
-backend/.venv-dead-air/bin/python -m flask --app backend.main run --host 127.0.0.1 --port 8000
-```
-
-### Windows CMD
-
-```cmd
-py -3.14 -m venv backend\.venv-dead-air
-backend\.venv-dead-air\Scripts\python.exe -m pip install -r backend\requirements.txt
-backend\.venv-dead-air\Scripts\python.exe -m flask --app backend.main run --host 127.0.0.1 --port 8000
-```
-
-Leave the terminal running and open [Dead Air](http://127.0.0.1:8000/). You should see **Приложението работи.** Open [the health endpoint](http://127.0.0.1:8000/health) to inspect the JSON. This check confirms Flask is responding. It does not query the database. Press **Ctrl+C** to stop Flask.
-
-### Verify the app
-
-Run the route tests from the clone root. On Arch:
-
-```bash
-backend/.venv-dead-air/bin/python -m pip check
-backend/.venv-dead-air/bin/python -m unittest backend.test_api -v
-```
-
-On Windows CMD:
-
-```cmd
-backend\.venv-dead-air\Scripts\python.exe -m pip check
-backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api -v
-```
-
-The route tests cover the homepage, stylesheet, demo help page, and JSON health response.
-
-## PostgreSQL in Docker
-
-Use Docker Compose 2.23.1 or later. On an empty volume, Compose creates the application database `dead_air` and its dedicated non-superuser owner `dead_air_app`. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
-
-Create a private `.env` from [.env.example](.env.example) on each computer. Git ignores the real `.env`.
-
-| Variable | What to set |
+| Component | Address or name |
 | --- | --- |
-| `POSTGRES_PASSWORD` | The password for the container’s `postgres` admin account. Set it in `.env` before starting Compose. |
-| `DEAD_AIR_APP_PASSWORD` | A separate password for `dead_air_app`. Set it in `.env` before starting Compose. |
-| `DATABASE_URL` | The application connection string. Export it in the terminal that runs Flask and the Python database commands below. |
+| Flask app | [127.0.0.1:8000](http://127.0.0.1:8000/) |
+| Flask process check | [127.0.0.1:8000/health](http://127.0.0.1:8000/health) |
+| PostgreSQL | `127.0.0.1:5432`, image `postgres:18.7`, Compose service `db` |
+| Database and app user | `dead_air` and `dead_air_app` |
+| PostgreSQL storage | Compose volume `postgres-data`, scoped to the local Compose project |
 
-### Arch Linux
+## 1. Open the shared repository
 
-Install Docker Engine and Compose if needed. [Arch Docker package](https://archlinux.org/packages/extra/x86_64/docker/) · [Arch Docker Compose package](https://archlinux.org/packages/extra/x86_64/docker-compose/)
+Install Git and Python 3.14 on the receiving computer. Use its own checkout folder. Run the project commands from the folder containing `compose.yaml`. This repository is private, so authenticate with a GitHub account that has access. [Python downloads](https://www.python.org/downloads/)
+
+For a computer without a clone:
+
+```text
+git clone --branch main https://github.com/nhdimitrov23/liberhack.git
+cd liberhack
+```
+
+For an existing clone, check that it is on `main` and that the working tree is clean before pulling:
+
+```text
+git status --short --branch
+git pull --ff-only origin main
+```
+
+## 2. Install and start Docker
+
+Use Docker Compose 2.23.1 or newer. The Compose file uses an inline config to create the application database role during the first PostgreSQL startup. Run `docker compose` as two words. [Compose config reference](https://docs.docker.com/reference/compose-file/configs/)
+
+### Linux with Docker Engine and the Compose CLI
+
+On **Arch Linux**, install Docker Engine and its Compose plugin if they are missing. [Arch Docker package](https://archlinux.org/packages/extra/x86_64/docker/) · [Arch Compose package](https://archlinux.org/packages/extra/x86_64/docker-compose/)
 
 ```bash
 sudo pacman -Syu --needed docker docker-compose
 ```
 
-Start Docker and check that `sudo docker version` includes a **Server** section.
+On **Ubuntu or Debian**, follow the distribution's Docker Engine guide to configure the official apt repository. The package install step includes the Compose plugin. [Ubuntu guide](https://docs.docker.com/engine/install/ubuntu/) · [Debian guide](https://docs.docker.com/engine/install/debian/)
+
+```bash
+sudo apt update
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+On **Fedora**, configure Docker's package repository using its Fedora guide, then install the Engine and plugin. For other distributions, use the matching Engine installation instructions. [Fedora guide](https://docs.docker.com/engine/install/fedora/) · [Supported Linux platforms](https://docs.docker.com/engine/install/)
+
+```bash
+sudo dnf install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+Start and check the engine:
 
 ```bash
 sudo systemctl start docker.service
 sudo docker version
 sudo docker compose version
-bash -c 'umask 077; test -e .env || cp .env.example .env'
-nano .env
 ```
 
-Fill in both password entries, save, then start the database.
+Look for a **Server** section in `docker version`. The Linux commands in this guide use `sudo` for a system-wide engine. If your account already has access to the Docker socket, run them without `sudo`.
+
+### macOS with Docker Desktop
+
+1. Use **Apple menu → About This Mac** to check whether the computer has an Apple chip or an Intel processor. Download the matching installer. [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
+2. Open `Docker.dmg`, drag **Docker** to **Applications**, then open Docker from **Applications**. Complete the first-run setup and wait for the engine to start.
+3. Open a new Terminal window in the checkout. If `docker` is missing from the shell, finish the CLI tools setup in Docker Desktop and reopen Terminal. [Docker Desktop Mac permissions and CLI setup](https://docs.docker.com/desktop/setup/install/mac-permission-requirements/)
 
 ```bash
-sudo docker compose up --wait db
-sudo docker compose ps db
+docker version
+docker compose version
 ```
 
-### Windows CMD
+### Windows with Docker Desktop and WSL 2
 
-Install Docker Desktop with the WSL 2 backend if needed. Open Docker Desktop and wait for the engine to start. [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+1. Check the Windows and virtualization requirements for your machine and choose the appropriate installer. Use the **WSL 2** backend for this guide. [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) · [Docker's WSL 2 setup](https://docs.docker.com/desktop/features/wsl/)
+2. If WSL is missing, open an administrator Command Prompt and install it. Restart Windows if prompted. [Microsoft WSL commands](https://learn.microsoft.com/en-us/windows/wsl/basic-commands)
+
+   ```cmd
+   wsl --install --no-distribution
+   ```
+
+3. Update WSL and check its version.
+
+   ```cmd
+   wsl --update
+   wsl --version
+   ```
+
+4. Install and open Docker Desktop from the Start menu. In **Settings → General**, use the **WSL 2 based engine** if that setting is available. If Docker Desktop is running Windows containers, use its notification-area menu to switch to **Linux containers**. Keep Docker Desktop running and open a new Command Prompt in the checkout. [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
 
 ```cmd
 docker version
 docker compose version
-if not exist .env copy .env.example .env
-notepad .env
 ```
 
-Fill in both password entries, save, then start the database.
+On macOS and Windows, Docker Desktop includes Compose. Once the server is running, use the Compose commands below from Terminal or CMD to create the project. In Docker Desktop, the **Containers** view shows the project and its `db` container. Open that container for status and logs. The **Volumes** view lists the project's PostgreSQL volume. [Docker Desktop container view](https://docs.docker.com/desktop/use-desktop/container/)
+
+## 3. Restore the private .env file
+
+Put the backed-up `.env` in this computer's clone beside `compose.yaml`. Use a plain UTF-8 file. On Windows check the full filename, including its extension. Use `git check-ignore .env` from the clone root to confirm Git ignores it.
+
+If this machine has no backup, copy [.env.example](.env.example) to `.env`. The template contains fictional values. Choose private passwords in `.env` before the first startup and update the URL to match the application password.
+
+Linux or macOS:
+
+```bash
+sh -c 'umask 077; test -e .env || cp .env.example .env'
+```
+
+Windows CMD:
 
 ```cmd
-docker compose up --wait db
-docker compose ps db
+if not exist .env copy .env.example .env
 ```
 
-### Connect to the database
+| Variable | How it is used |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Password for the `postgres` administrator on first initialization. |
+| `DEAD_AIR_APP_PASSWORD` | Password for the dedicated `dead_air_app` login on first initialization. |
+| `DATABASE_URL` | Connection string used by Flask, migrations, seeding, and tests. Use the app password in the URL. |
 
-The container should show **healthy**. If you have `psql` installed on the host, run this and enter the application role password. The result should show `dead_air` and `dead_air_app`.
+Use `postgresql://dead_air_app:<url-encoded-app-password>@127.0.0.1:5432/dead_air` as the URL shape. Replace the password placeholder with the same password used for `DEAD_AIR_APP_PASSWORD`. Percent-encode reserved characters in the URL password component, such as `@` as `%40`. Keep `DATABASE_URL` on one unquoted line as shown in the template so the shell commands below can read it. Compose accepts single-quoted literal values for the two Docker password entries when needed. [PostgreSQL connection URI](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING) · [Compose environment file syntax](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+
+An initialized PostgreSQL volume keeps the credentials and data already written to it. Use the credentials for that volume. On a new computer, the `.env` backup restores configuration and the steps below initialize that computer's own local data. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
+
+## 4. Start and verify PostgreSQL
+
+Run the commands from the clone root. Compose pulls `postgres:18.7` if needed. For an empty volume it initializes `dead_air`, creates the non-superuser `dead_air_app`, and makes that role the database owner.
+
+**Linux**
+
+```bash
+sudo docker compose config --quiet
+sudo docker compose up --wait db
+sudo docker compose ps db
+sudo docker compose port db 5432
+```
+
+**macOS Terminal or Windows CMD**
 
 ```text
-psql -h 127.0.0.1 -p 5432 -U dead_air_app -d dead_air -W -c "SELECT current_database(), current_user;"
+docker compose config --quiet
+docker compose up --wait db
+docker compose ps db
+docker compose port db 5432
 ```
 
-To connect with pgAdmin 4 Desktop, register a server with host `127.0.0.1`, port `5432`, maintenance database `dead_air`, username `dead_air_app`, and the password from `DEAD_AIR_APP_PASSWORD`. This uses the existing PostgreSQL container.
+Expect one service named `db` with status **healthy** and the published address `127.0.0.1:5432`. `up --wait` leaves it running in the background. The PostgreSQL client is included in the container, so you can check the app login without installing a separate client. Use the `DEAD_AIR_APP_PASSWORD` value when prompted. On Linux, prefix the command with `sudo` if you used it above. [Compose up reference](https://docs.docker.com/reference/cli/docker/compose/up/)
 
-### Existing volumes
-
-An initialized volume retains its database, users, and stored passwords. When reusing it, keep the current credentials in your local configuration. Editing `.env` does not rotate the stored passwords.
-
-If an older volume lacks the application role or database, open the admin prompt with `docker compose exec db psql -U postgres -d postgres` (prefix with `sudo` on Arch). Run the commands for the missing items and enter the app password when prompted.
-
-```sql
-CREATE ROLE dead_air_app LOGIN;
-\password dead_air_app
-CREATE DATABASE dead_air OWNER dead_air_app;
-\q
+```text
+docker compose exec db psql -h 127.0.0.1 -p 5432 -U dead_air_app -d dead_air -W -c "SELECT current_database(), current_user;"
 ```
 
-If `dead_air` already exists with a different owner, run `ALTER DATABASE dead_air OWNER TO dead_air_app;` from the admin prompt. Use `docker compose stop db` (or `sudo docker compose stop db` on Arch) to stop the container and retain the volume.
+The result should be `dead_air` and `dead_air_app`. In the host's **pgAdmin 4 Desktop**, use the same connection:
 
-## Apply migrations and seed the demo
+| pgAdmin field | Value |
+| --- | --- |
+| Name on the General tab | `Dead Air Local` or another local label |
+| Host name/address | `127.0.0.1` |
+| Port | `5432` |
+| Maintenance database | `dead_air` |
+| Username | `dead_air_app` |
+| Password | The app role password from `DEAD_AIR_APP_PASSWORD` |
 
-With PostgreSQL running, set `DATABASE_URL` in the shell that will start Flask and run the Python database commands. Use `postgresql://dead_air_app:<url-encoded-app-password>@127.0.0.1:5432/dead_air`, substituting the app role password. Putting the URL in `.env` alone does not export it to Python.
+### Logs, stopping, and common errors
 
-In **Bash**, paste the full URL at the hidden prompt.
+The examples below use the same Compose project. Prefix the Docker commands with `sudo` on Linux if needed.
+
+```text
+docker compose logs --tail=80 db
+docker compose stop db
+```
+
+Use `stop db` when you want to leave the database offline and retain its volume. Run `docker compose up --wait db` again to resume it. For a previously initialized setup, use its original checkout folder or Compose project name so it selects the same volume.
+
+| Symptom | What to check |
+| --- | --- |
+| Docker cannot connect to the daemon | On Linux, start `docker.service` and use `sudo` if the socket requires it. On Desktop, open the app, wait for the engine, then run `docker version` again. |
+| Compose says a required variable is missing | Check that the file is named exactly `.env` and sits beside `compose.yaml`. Check the two password entries and run `docker compose config --quiet`. |
+| Host port `5432` is already allocated | Check the existing project with `docker compose ps db`. Use `docker ps` and the host's process tools to identify what is using that port before starting the database. |
+| PostgreSQL is healthy but login fails | Check that the client uses `dead_air_app` on `dead_air`, and that the URL matches the password stored in this machine's volume. For a URL with reserved characters, check percent-encoding. |
+| A legacy volume is missing the app role | Inspect the role and database before changing ownership or credentials. See the recovery notes below. |
+
+To check who is listening on port 5432, use `sudo ss -ltnp 'sport = :5432'` on Linux, `lsof -nP -iTCP:5432 -sTCP:LISTEN` on macOS, or `netstat -ano | findstr ":5432"` in Windows CMD.
+
+### Inspect a legacy PostgreSQL volume
+
+For an older volume created before the project bootstrap, open the PostgreSQL admin prompt using the container's local connection:
+
+```text
+docker compose exec db psql -U postgres -d postgres
+```
+
+Inspect existing objects with `\du dead_air_app` and `\l dead_air`. If the role is missing, run `CREATE ROLE dead_air_app LOGIN;` and set its password with `\password dead_air_app`. If the database is missing, run `CREATE DATABASE dead_air OWNER TO dead_air_app;`. If the existing `dead_air` database is meant for this app and has the wrong owner, run `ALTER DATABASE dead_air OWNER TO dead_air_app;`. Exit with `\q`. Keep `DEAD_AIR_APP_PASSWORD` and `DATABASE_URL` in sync with the actual app role password.
+
+## 5. Set up and run Flask
+
+Flask runs using Python 3.14 on the host. Create the virtual environment once per computer. Activate it in each terminal where you run Python project commands.
+
+**Linux Bash or macOS Terminal**
 
 ```bash
-read -r -s -p 'DATABASE_URL: ' DATABASE_URL
-printf '\n'
-export DATABASE_URL
+python3.14 -m venv backend/.venv-dead-air
+source backend/.venv-dead-air/bin/activate
 ```
 
-In **Fish**, paste the full URL at the hidden prompt.
+In **Fish**, use `source backend/.venv-dead-air/bin/activate.fish` after creating the environment.
 
-```fish
-read --silent --prompt-str 'DATABASE_URL: ' --export DATABASE_URL
-```
-
-If the URL is already saved as an unquoted `DATABASE_URL` entry in the local `.env`, Fish can load it directly.
-
-```fish
-set -gx DATABASE_URL (sed -n 's/^DATABASE_URL=//p' .env)
-```
-
-In **Windows CMD**, paste the URL in a private terminal. CMD displays input.
+**Windows CMD**
 
 ```cmd
-set /p "DATABASE_URL=Enter DATABASE_URL: "
+py -3.14 -m venv backend\.venv-dead-air
+backend\.venv-dead-air\Scripts\activate.bat
 ```
 
-In the same terminal, run these steps on Arch:
+Install the pinned dependencies in the activated environment:
+
+```text
+python -m pip install -r backend/requirements.txt
+python -m pip check
+```
+
+Compose uses `.env` when resolving its configuration. Export `DATABASE_URL` separately in the terminal running Flask. The following commands read the unquoted `DATABASE_URL=...` line from your restored file without displaying the URL.
+
+**Bash or zsh**
 
 ```bash
-backend/.venv-dead-air/bin/python -m backend.db migrate
-backend/.venv-dead-air/bin/python -m backend.db seed
-backend/.venv-dead-air/bin/python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
+export DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' .env | tr -d '\r')"
 ```
 
-On Windows CMD:
+**Fish**
+
+```fish
+set -gx DATABASE_URL (sed -n 's/^DATABASE_URL=//p' .env | tr -d '\r')
+```
+
+**Windows CMD, entered at the prompt**
 
 ```cmd
-backend\.venv-dead-air\Scripts\python.exe -m backend.db migrate
-backend\.venv-dead-air\Scripts\python.exe -m backend.db seed
-backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
+for /f "usebackq tokens=1,* delims==" %A in (".env") do @if "%A"=="DATABASE_URL" set "DATABASE_URL=%B"
 ```
 
-Migrations run in filename order under `backend/migrations/`. A second run applies zero files. Add a new numbered file for future schema changes.
+The CMD example uses the interactive `%A` syntax. [Windows FOR command](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/for)
 
-The seed prompts for a demo password of at least 12 characters and creates the fictional person, specialist, and sponsor accounts and a simulated fund. Rerunning it preserves existing accounts and balances. Database tests use and remove their own temporary schemas. They cover migration and seed repeatability, booking limits, and sponsor funding.
+Apply the database migrations:
 
-## Try the sponsored booking demo
+```text
+python -m backend.db migrate
+```
 
-After the database is configured and Flask is running, open [Dead Air](http://127.0.0.1:8000/). Use the demo login password chosen during seeding.
+### Set up the demo account password
+
+On a fresh database, run this in the same activated terminal with `DATABASE_URL` exported:
+
+```text
+python -m backend.db seed
+```
+
+At the prompt, enter a demo sign-in password of at least 12 characters. The terminal hides your input. The seed gives all three fictional accounts the password you enter.
+
+| Demo role | Sign-in email |
+| --- | --- |
+| Participant | `person@dead-air.example` |
+| Specialist | `specialist@dead-air.example` |
+| Sponsor | `sponsor@dead-air.example` |
+
+Use the seed password on the Flask sign-in page. The two passwords in `.env` are for PostgreSQL. If the demo accounts already exist, the seed preserves their passwords and the fund balance, so use the original demo sign-in password.
+
+### Start Flask
+
+Start the app in that terminal:
+
+```text
+python -m flask --app backend.main run --host 127.0.0.1 --port 8000
+```
+
+Open [Dead Air](http://127.0.0.1:8000/) and check [the health endpoint](http://127.0.0.1:8000/health) for `{"status":"ok"}`. Sign in with a seeded profile to confirm that Flask can also reach PostgreSQL. Press **Ctrl+C** to stop Flask. On future runs, start Docker and `db`, activate the virtual environment, export the URL, and start Flask again.
+
+## 6. Verify the app and rehearse the demo
+
+Run the full test suite from the activated environment with PostgreSQL running and `DATABASE_URL` exported. The database tests create and clean up disposable schemas.
+
+```text
+python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
+```
+
+### Try a sponsored booking
+
+Use [Dead Air](http://127.0.0.1:8000/) and the fictional sign-in password chosen when seeding.
 
 1. Sign in as `sponsor@dead-air.example` and note the fund balance and funded booking count.
-2. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot with type **Финансиран**. The page shows **Часът е публикуван.**
-3. Sign out and sign in as `person@dead-air.example`. Choose the slot's **Дата (UTC)** and type **Финансиран**, then select **Покажете часовете**. Check the proposed €1 platform fee and the €40 covered by the fund. Reserve it and look for **Резервацията е потвърдена.** The slot appears under **Вашите резервации**.
-4. Sign back in as the sponsor. The fund should be €40 lower and the funded count one higher. A fresh demo fund goes from €400 to €360 on its first sponsored booking.
+2. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot with type **Финансиран** and look for **Часът е публикуван.**
+3. Sign out and sign in as `person@dead-air.example`. Choose the slot's **Дата (UTC)** and type **Финансиран**, then select **Покажете часовете**. Check the proposed €1 platform fee and the €40 covered by the fund. Book the slot and look for **Резервацията е потвърдена.** and the slot under **Вашите резервации**.
+4. Sign back in as the sponsor. One sponsored booking should reduce the balance by €40 and increase the funded count by one. A freshly seeded fund goes from €400 to €360 on its first sponsored booking.
 
-The [approved specification](docs/SPEC.md#scope) lists the four prices. Standard, reduced, and donated bookings leave sponsor totals as they were. Sponsored slots display an unavailable message when the fund cannot cover the specialist payment.
+### Jury rehearsal on Arch Linux
 
-## Jury rehearsal on Arch Linux
+Check that the current fund has at least €40. Pick a future slot that does not overlap with a prior rehearsal and note its UTC date. Keep the shared fictional-account password with the laptop operator. Cite the public sources in the [claims ledger](docs/CLAIMS.md) and describe the profiles, prices, and transactions as simulated.
 
-1. Start the Compose database, export `DATABASE_URL`, and start Flask on `127.0.0.1:8000`. Open the [health endpoint](http://127.0.0.1:8000/health) and sign in to confirm the database connection. Keep the shared demo password with the laptop operator.
-2. Check that the sponsor fund has at least €40. Pick a future slot that does not overlap a previous rehearsal and note its UTC date for the participant filter. Follow the sponsored booking steps above and compare the sponsor totals before and after.
-3. Explain that the profiles, prices, and transactions are simulated. Cite the two public sources in the [claims ledger](docs/CLAIMS.md) when introducing the Bulgarian case.
+The 28 November 2026 M6 rehearsal used Python 3.14.10, PostgreSQL 18.7, and Chromium on Arch Linux. A fresh virtual environment installed the requirements. The CLI applied two migrations to a disposable schema, applied zero on the second run, and seeded three fictional profiles. The booking changed the fund from €400 to €360 and the funded count from 0 to 1.
 
-The 28 November 2026 rehearsal used Python 3.14.10, PostgreSQL 18.7, and Chromium on Arch Linux. A fresh virtual environment installed the app's requirements. The CLI applied two migrations to a disposable schema, applied zero on the second run, and seeded three fictional profiles. The booking changed the fund from €400 to €360 and the funded count from 0 to 1.
+To repeat the dependency audit, run `pip-audit --strict --vulnerability-service pypi --requirement backend/requirements.txt` with pip-audit in a separate virtual environment. [pip-audit](https://pypi.org/project/pip-audit/)
 
-To repeat the dependency audit, run `pip-audit --strict --vulnerability-service pypi --requirement backend/requirements.txt` with [pip-audit](https://pypi.org/project/pip-audit/) installed in a separate virtual environment.
+See the [approved specification](docs/SPEC.md) and the [current handoff](docs/HANDOFF.md).

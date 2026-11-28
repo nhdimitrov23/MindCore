@@ -44,7 +44,7 @@ Bonus: a responsibly documented vulnerability in an existing system.
 2. No real sensitive data anywhere. The demo uses seeded fake data only.
 3. Security baseline: hashed passwords or a managed auth provider; role checks on the server
    for person, specialist and sponsor; all input validated with Pydantic; no secrets in the repo
-   (variable names only in .env.example); booking blocks double reservations;
+   (the .env.example template may contain clearly fictional example values); booking blocks double reservations;
    dependencies audited before the final push.
 4. Accessibility baseline: keyboard use, visible focus, contrast, alt text, reduced motion,
    loading, error and empty states.

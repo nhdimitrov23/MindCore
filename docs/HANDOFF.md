@@ -1,6 +1,6 @@
 ## Where we are
 
-M6 verified the demo from a fresh Python install and PostgreSQL schema on Arch Linux. It adds regression tests for form protection and session invalidation, keeps confirmation text readable during its slide animation, and records the setup and source checks. The next step is the stabilization and rehearsal window.
+M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose on Linux and Docker Desktop on macOS and Windows. It documents restoring a private `.env`, adds fictional settings to the environment template, and explains how to check the PostgreSQL login, apply migrations, seed, and start Flask on a receiving computer.
 
 ## Works and verified
 
@@ -8,31 +8,32 @@ M6 verified the demo from a fresh Python install and PostgreSQL schema on Arch L
 - The Arch rehearsal used a fresh virtual environment and a disposable schema in the running PostgreSQL service. The CLI applied two migrations, applied zero on the second run, and seeded the demo. Chromium at 390 px verified publishing, keyboard filtering and booking, and the sponsor change from €400 to €360 and from 0 to 1 funded booking. PostgreSQL contained one booking and one €40 ledger entry. `/health` returned HTTP 200.
 - Axe-core 4.14.1 reported zero automated violations across 11 page states, including the first frame of the confirmation animation. The browser checks also covered keyboard focus, validation errors, empty results, and reduced motion.
 - Pip-audit 2.10.1 found no known PyPI advisories in the 14 resolved runtime packages on 28 November 2026. Ruff, dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The two public case sources were checked against the [claims ledger](CLAIMS.md).
+- For this handoff, Docker Compose validated `.env.example` and resolved a single `db` service on `127.0.0.1:5432`. Bash and Fish loaded the example URL with both Unix and Windows line endings. The real `.env` is Git-ignored.
 
 ## Broken or unfinished
 
-- Restart Flask to load M6. Check the persistent demo fund and choose a new future slot before the live rehearsal.
-- The final team rehearsal and backup recording remain open. Windows and a live screen reader remain outside the verified Arch browser checks.
+- Run the macOS and Windows setup on the receiving machines. The Docker Desktop instructions were checked against official documentation, and the verified live rehearsal was on Arch Linux.
+- The final team rehearsal, backup recording, and live screen-reader check remain open.
 
 ## Exact next task
 
-1. Use the [README walkthrough](../README.md#jury-rehearsal-on-arch-linux) and the [claims ledger](CLAIMS.md) for the team rehearsal. Confirm Flask and the database are responding on the jury laptop and the current demo fund has at least €40.
-2. Publish a new future slot, find it by UTC date and type, book it as the participant, and show the single €40 debit and one additional funded booking. Rehearse the actual opening balance and use the observed before and after figures.
-3. Record a backup run with the fictional accounts. Keep the shared demo password with the operator and rehearse the transition between accounts before presenting.
+1. On the next computer, switch to its own clone on `main` and pull after these docs are shared. Follow the [platform setup](../README.md#2-install-and-start-docker). Place the backed-up `.env` beside `compose.yaml` and start one `db` service. Expected results are a healthy container and an app login as `dead_air_app`.
+2. Set up the Python environment and export the URL. Migrate the database, then run `python -m backend.db seed` on a fresh volume and choose a shared demo sign-in password at the prompt. Start Flask, check `/health`, and sign in with a fictional account. The backup carries settings. The database volume, accounts, bookings, and fund are local to each computer.
+3. Use the [jury walkthrough](../README.md#jury-rehearsal-on-arch-linux) and the [claims ledger](CLAIMS.md). Check the current fund balance, rehearse one new sponsored booking, and record a backup run with fictional accounts.
 
 ## Decisions made since the last handoff
 
-- Keep the success notice fully opaque during animation. Cite the national strategy and municipal directory as public context for the case. See [DECISIONS.md](DECISIONS.md) and [CLAIMS.md](CLAIMS.md).
+- Use one PostgreSQL Compose service on all three platforms. The tracked `.env.example` shows fictional values, and AGENTS.md documents that convention. Each computer uses its private `.env` and its own PostgreSQL volume.
 
 ## Environment
 
-- Verified on Arch with Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. Runtime dependencies are Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Follow the [README](../README.md) for clone setup, Docker, and virtual environment commands.
-- Environment variable names are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. Start PostgreSQL and export the existing `DATABASE_URL` in the terminal that runs Flask. Keep the private local environment and demo password on this computer.
+- Use Git, Python 3.14, and Docker Compose 2.23.1 or newer. On Linux use Docker Engine and the Compose CLI. On macOS and Windows use Docker Desktop. Arch verification used Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. See the [README](../README.md).
+- The environment variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Export `DATABASE_URL` in the terminal that runs Flask. Set a local demo sign-in password when seeding new fictional accounts.
 - With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The synced M5 base is `318655a4d0470a71304f73c12e50f21a553795db`. M6 edits are local at this handoff. Check `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. M6 is synced at `7fdee3b3f29d89abde9e77bc57cfdd4ef6e17a4a` (`Verify and prepare the demo`). This documentation and template update is local pending publication. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status
