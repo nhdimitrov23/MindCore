@@ -19,3 +19,4 @@
 | 2026-11-28 | Mark sponsored slots as unavailable when the fund cannot cover them. | The page reflects the current balance, and the transaction guard covers stale pages and simultaneous bookings. |
 | 2026-11-28 | Show and focus a confirmation after a successful publish or reservation. Animate its appearance only when the browser allows motion. | The demo makes the result of each action clear and respects the user's motion preference. |
 | 2026-11-28 | Filter available slots by UTC start date and booking type. Keep the selected filters after a successful booking. | UTC matches the publish form and displayed times. Participants can continue browsing while seeing their new reservation. |
+| 2026-11-28 | Keep confirmation text fully opaque throughout the slide animation. | The confirmation stays readable from its first frame and remains still when reduced motion is enabled. |

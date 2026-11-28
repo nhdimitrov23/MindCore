@@ -191,3 +191,13 @@ After the database is configured and Flask is running, open [Dead Air](http://12
 4. Sign back in as the sponsor. The fund should be €40 lower and the funded count one higher. A fresh demo fund goes from €400 to €360 on its first sponsored booking.
 
 The [approved specification](docs/SPEC.md#scope) lists the four prices. Standard, reduced, and donated bookings leave sponsor totals as they were. Sponsored slots display an unavailable message when the fund cannot cover the specialist payment.
+
+## Jury rehearsal on Arch Linux
+
+1. Start the Compose database, export `DATABASE_URL`, and start Flask on `127.0.0.1:8000`. Open the [health endpoint](http://127.0.0.1:8000/health) and sign in to confirm the database connection. Keep the shared demo password with the laptop operator.
+2. Check that the sponsor fund has at least €40. Pick a future slot that does not overlap a previous rehearsal and note its UTC date for the participant filter. Follow the sponsored booking steps above and compare the sponsor totals before and after.
+3. Explain that the profiles, prices, and transactions are simulated. Cite the two public sources in the [claims ledger](docs/CLAIMS.md) when introducing the Bulgarian case.
+
+The 28 November 2026 rehearsal used Python 3.14.10, PostgreSQL 18.7, and Chromium on Arch Linux. A fresh virtual environment installed the app's requirements. The CLI applied two migrations to a disposable schema, applied zero on the second run, and seeded three fictional profiles. The booking changed the fund from €400 to €360 and the funded count from 0 to 1.
+
+To repeat the dependency audit, run `pip-audit --strict --vulnerability-service pypi --requirement backend/requirements.txt` with [pip-audit](https://pypi.org/project/pip-audit/) installed in a separate virtual environment.

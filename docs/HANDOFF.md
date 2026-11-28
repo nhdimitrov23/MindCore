@@ -1,37 +1,38 @@
 ## Where we are
 
-M5 adds participant filters for UTC start date and booking type, along with a Bulgarian page that explains the demo. The selected filters remain visible after booking, and the reservation appears in its own panel. The next milestone is M6, verification and demo setup.
+M6 verified the demo from a fresh Python install and PostgreSQL schema on Arch Linux. It adds regression tests for form protection and session invalidation, keeps confirmation text readable during its slide animation, and records the setup and source checks. The next step is the stabilization and rehearsal window.
 
 ## Works and verified
 
-- All 22 tests passed with local PostgreSQL 18.7. New cases cover filtering by UTC date across midnight with the database session in Sofia time, malformed input, preserving filters after booking, and the public help route. The suite still covers role checks, competing reservations and debits, and rollback on a failed ledger write.
-- Chromium at 390 px verified keyboard submission of the filters, the empty result, clearing filters with a mouse, finding and booking the sponsored slot by keyboard, and navigating to and from the help page. The simulated fund went from €400 to €360 and the funded count went from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry.
-- Ruff, Python dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The live health endpoint returned HTTP 200. Tests and the browser walkthrough used disposable schemas and preserved persistent demo data.
+- All 24 tests passed with PostgreSQL 18.7. They cover missing and mismatched CSRF tokens, session expiry and replacement, role checks, UTC filtering, competing reservations and debits, and rollback after a failed ledger insert.
+- The Arch rehearsal used a fresh virtual environment and a disposable schema in the running PostgreSQL service. The CLI applied two migrations, applied zero on the second run, and seeded the demo. Chromium at 390 px verified publishing, keyboard filtering and booking, and the sponsor change from €400 to €360 and from 0 to 1 funded booking. PostgreSQL contained one booking and one €40 ledger entry. `/health` returned HTTP 200.
+- Axe-core 4.14.1 reported zero automated violations across 11 page states, including the first frame of the confirmation animation. The browser checks also covered keyboard focus, validation errors, empty results, and reduced motion.
+- Pip-audit 2.10.1 found no known PyPI advisories in the 14 resolved runtime packages on 28 November 2026. Ruff, dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The two public case sources were checked against the [claims ledger](CLAIMS.md).
 
 ## Broken or unfinished
 
-- Restart Flask to load M5. Use the existing schema and demo accounts. Check the local demo fund balance before rehearsal.
-- The final Python dependency advisory audit and jury rehearsal remain open. Browser verification ran on Arch Linux in Chromium. Windows setup and screen-reader use still need verification.
+- Restart Flask to load M6. Check the persistent demo fund and choose a new future slot before the live rehearsal.
+- The final team rehearsal and backup recording remain open. Windows and a live screen reader remain outside the verified Arch browser checks.
 
 ## Exact next task
 
-1. Approve **M6 — Verification and demo setup (3 hours)** before editing. Start with `backend/requirements.txt`, the README setup and demo steps, and the existing tests. Audit pinned Python dependencies. Recheck sign-in, roles, form protection, accessibility, and the claims ledger.
-2. Rehearse the full sponsored booking on Arch Linux from a clean, disposable demo database. The sponsor balance and count should change once. Record the setup, checks, and rehearsal result in the README and handoff.
-3. Rehearse the UTC date step and ensure the demo fund has sufficient balance. Keep persistent demo data intact while verifying fresh setup. Prepare a backup recording during the stabilization window.
+1. Use the [README walkthrough](../README.md#jury-rehearsal-on-arch-linux) and the [claims ledger](CLAIMS.md) for the team rehearsal. Confirm Flask and the database are responding on the jury laptop and the current demo fund has at least €40.
+2. Publish a new future slot, find it by UTC date and type, book it as the participant, and show the single €40 debit and one additional funded booking. Rehearse the actual opening balance and use the observed before and after figures.
+3. Record a backup run with the fictional accounts. Keep the shared demo password with the operator and rehearse the transition between accounts before presenting.
 
 ## Decisions made since the last handoff
 
-- The participant's filters use the start date in UTC and the existing booking type. A successful booking keeps the selected filters and shows the new booking in its own panel. See [DECISIONS.md](DECISIONS.md).
+- Keep the success notice fully opaque during animation. Cite the national strategy and municipal directory as public context for the case. See [DECISIONS.md](DECISIONS.md) and [CLAIMS.md](CLAIMS.md).
 
 ## Environment
 
-- Verified on Arch with the existing Python 3.14 environment and PostgreSQL 18.7. Dependencies remain Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Follow the [README](../README.md) for clone setup, Docker, and virtual environment commands.
+- Verified on Arch with Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. Runtime dependencies are Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Follow the [README](../README.md) for clone setup, Docker, and virtual environment commands.
 - Environment variable names are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. Start PostgreSQL and export the existing `DATABASE_URL` in the terminal that runs Flask. Keep the private local environment and demo password on this computer.
 - With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. GitHub contains the M5 app changes at `bd37f7f62e7e19c71d6fd4ff419ba98c8d1ca8ed`. At this handoff, follow-up test and documentation edits are local. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The synced M5 base is `318655a4d0470a71304f73c12e50f21a553795db`. M6 edits are local at this handoff. Check `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status

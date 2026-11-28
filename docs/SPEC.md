@@ -15,7 +15,7 @@
 | Sponsored | €1 | €40 | Shared fund covers the specialist payment. The €1 is a proposed platform fee. |
 | Specialist-donated | €0 | €0 | Specialist volunteers the time. |
 
-All four types use the same reservation workflow. Standard and reduced amounts go fully to the specialist. Only sponsored reservations debit the shared fund or increase the funded-booking count. All amounts and money movements are simulated. The reduced type uses the same duration as Standard in this demo.
+All four types use the same reservation workflow. Standard and reduced amounts go fully to the specialist. Only sponsored reservations debit the shared fund or increase the funded-booking count. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
 - **Browsing.** Participants can filter available slots by UTC start date and one of the four booking types. The help page explains sign-in, booking, and what the simulated fund covers.

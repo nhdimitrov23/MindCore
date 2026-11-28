@@ -45,6 +45,26 @@ class MilestoneTwoTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertIn("Невалиден имейл или парола.", response.get_data(as_text=True))
 
+    def test_authenticated_post_forms_reject_missing_or_mismatched_csrf(self):
+        csrf = form_token(self.client.get("/login"))
+        mismatch = ("B" if csrf.startswith("A") else "A") + csrf[1:]
+        forms = (
+            ("/slots", "specialist", "backend.slots.create_slot"),
+            ("/slots/1/reserve", "person", "backend.slots.reserve_slot"),
+            ("/logout", "person", "backend.auth.revoke_session"),
+        )
+        for path, role, function in forms:
+            with (
+                patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", role)),
+                patch(function) as write,
+            ):
+                for data in ({}, {"csrf_token": mismatch}):
+                    with self.subTest(path=path, includes_token=bool(data)):
+                        response = self.client.post(path, data=data)
+                        self.assertEqual(response.status_code, 400)
+                        self.assertIn("Формулярът е изтекъл.", response.get_data(as_text=True))
+                write.assert_not_called()
+
     def test_guest_and_wrong_roles_cannot_modify_slots(self):
         self.assertEqual(self.client.get("/slots").location, "/login")
         self.assertEqual(self.client.post("/slots").status_code, 401)

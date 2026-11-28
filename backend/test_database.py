@@ -105,6 +105,38 @@ class DatabaseTests(DatabaseTestCase):
             self.assertEqual(error.exception.diag.constraint_name, "bookings_slot_id_key")
             connection.rollback()
 
+    def test_relogin_revokes_the_previous_session_and_expired_sessions_are_rejected(self):
+        client = app.test_client()
+
+        def sign_in(role):
+            response = client.post(
+                "/login",
+                data={
+                    "email": f"{role}@dead-air.example",
+                    "password": self.demo_password,
+                    "csrf_token": form_token(client.get("/login")),
+                },
+            )
+            self.assertEqual(response.status_code, 303)
+            return client.get_cookie(auth.COOKIE_NAME).value
+
+        previous_token = sign_in("person")
+        current_token = sign_in("sponsor")
+        self.assertNotEqual(previous_token, current_token)
+        self.assertIn("Спонсорство", client.get("/slots").get_data(as_text=True))
+
+        prior_session = app.test_client()
+        prior_session.set_cookie(auth.COOKIE_NAME, previous_token)
+        self.assertEqual(prior_session.get("/slots").location, "/login")
+
+        with db.connect() as connection:
+            updated = connection.execute(
+                "UPDATE web_sessions SET expires_at = now() WHERE token_digest = %s",
+                (auth.session_digest(current_token),),
+            ).rowcount
+        self.assertEqual(updated, 1)
+        self.assertEqual(client.get("/slots").location, "/login")
+
     def test_m2_flow_uses_live_sessions_and_reserves_only_once(self):
         def login(email):
             client = app.test_client()
