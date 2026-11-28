@@ -19,11 +19,12 @@
       <section class="workspace-section workspace-panel" aria-labelledby="messages-heading">
         <h2 id="messages-heading">Съобщения</h2>
         {% if messages %}
-          <ol class="chat-history">
+          <ol class="chat-history" role="list">
             {% for message in messages %}
-              <li class="chat-message" id="message-{{ message.id }}">
+              {% set outgoing = message.sender_id == account.id %}
+              <li class="chat-message chat-message--{{ "outgoing" if outgoing else "incoming" }}" id="message-{{ message.id }}">
                 <div class="chat-message-meta">
-                  <strong>{{ "Вие" if message.sender_id == account.id else message.sender }}</strong>
+                  <strong>{{ "Вие" if outgoing else message.sender }}</strong>
                   <time datetime="{{ message.created_at.isoformat() }}">{{ message.created_at|slot_time }}</time>
                 </div>
                 <p class="chat-message-body">{{ message.body }}</p>

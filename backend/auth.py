@@ -31,13 +31,16 @@ from pydantic import (
 )
 from werkzeug.exceptions import TooManyRequests
 
-from backend import db
+from backend import db, localities
 
 routes = Blueprint("auth", __name__)
 COOKIE_NAME = "dead_air_session"
 SESSION_DURATION = timedelta(hours=8)
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 PROFILE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*$"
+CityName = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=100, pattern=PROFILE_TEXT_PATTERN)
+]
 AUTH_LIMITS = {
     "login": (30, 8, timedelta(minutes=5)),
     "signup": (6, 3, timedelta(minutes=15)),
@@ -68,6 +71,7 @@ class SignupFields(LoginFields):
     password: str = Field(min_length=8)
     age_confirmed: Literal["yes"]
     role: Literal["person", "specialist"] = "person"
+    city: CityName = ""
 
     @field_validator("role", mode="before")
     @classmethod
@@ -80,9 +84,7 @@ class ProfileFields(BaseModel):
     display_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
     ]
-    city: Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=100, pattern=PROFILE_TEXT_PATTERN)
-    ] = ""
+    city: CityName = ""
 
 
 def optional_coordinate(value):
@@ -266,27 +268,35 @@ def render_login(error=None, email="", status=200):
     )
 
 
-def create_account(email, password, role):
+def create_account(email, password, role, city=""):
     enforce_auth_limit("signup", email)
     password_hash = db.hash_password(password)
     display_name, status = ("Специалист", "pending") if role == "specialist" else ("Участник", "active")
     with db.connect() as connection:
-        connection.execute(
+        created = connection.execute(
             """
             INSERT INTO accounts (email, display_name, role, password_hash, status)
             VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (email) DO NOTHING
+            RETURNING id
             """,
             (email, display_name, role, password_hash, status),
-        )
+        ).fetchone()
+        if created is not None and role == "person" and city:
+            connection.execute(
+                "INSERT INTO account_profiles (account_id, city) VALUES (%s, %s)",
+                (created[0], city),
+            )
 
 
 @routes.route("/signup", methods=["GET", "POST"])
 def signup():
     if request.method == "GET":
-        return render_template("signup.html", role="person")
+        return render_template("signup.html", role="person", city_suggestions=localities.CITY_SUGGESTIONS)
 
     form = request.form.to_dict()
+    if form.get("role") == "specialist":
+        form.pop("city", None)
     try:
         fields = SignupFields.model_validate(form)
     except ValidationError as error:
@@ -295,6 +305,7 @@ def signup():
             "email": "Въведете валиден имейл.",
             "password": "Паролата трябва да е поне 8 знака.",
             "role": "Изберете тип профил.",
+            "city": "Въведете град до 100 знака без контролни символи.",
         }
         failed = error.errors(include_url=False, include_context=False, include_input=False)
         invalid_fields = {failure["loc"][0] for failure in failed}
@@ -305,9 +316,14 @@ def signup():
             email=form.get("email", "")[:254],
             age_confirmed=form.get("age_confirmed") == "yes",
             role=form.get("role"),
+            city=form.get("city", "")[:100],
+            city_invalid="city" in invalid_fields,
+            city_suggestions=localities.CITY_SUGGESTIONS,
         ), 400
 
-    create_account(fields.email, fields.password, fields.role)
+    matched_city = localities.find_city(fields.city)
+    city = matched_city.name if matched_city else fields.city
+    create_account(fields.email, fields.password, fields.role, city)
     flash(
         "За нов профил използвайте паролата от регистрацията. "
         "Ако вече имате профил, използвайте досегашната си парола.",

@@ -23,8 +23,13 @@ class AccountTests(unittest.TestCase):
                 "password": "fictional-demo-password",
                 "age_confirmed": "yes",
                 "role": "specialist",
+                "city": "София",
             })
         self.assertEqual((response.status_code, response.location), (303, "/login"))
+        self.assertFalse(any(
+            "INSERT INTO account_profiles" in call.args[0]
+            for call in connection.execute.call_args_list
+        ))
         parameters = connection.execute.call_args.args[1]
         self.assertEqual(parameters[::2], ("therapist@dead-air.example", "specialist", "pending"))
         self.assertEqual(parameters[1], "Специалист")

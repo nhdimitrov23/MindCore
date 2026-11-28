@@ -100,6 +100,19 @@ class CommunityDatabaseTests(DatabaseTestCase):
                 (booking_id,),
             ).fetchall(), [("person@dead-air.example", body)])
 
+        self.assertIn('class="chat-message chat-message--incoming"', shared)
+        self.assertIn("<time datetime=", shared)
+        self.assertIn('class="chat-message chat-message--outgoing"', person.get(path).get_data(as_text=True))
+        reply = "Предлагам да се видим онлайн."
+        response = specialist.post(
+            path, data={"csrf_token": form_token(specialist.get(path)), "body": reply}
+        )
+        self.assertEqual(response.status_code, 303)
+        participant_page = person.get(path).get_data(as_text=True)
+        self.assertIn(reply, participant_page)
+        for direction in ("incoming", "outgoing"):
+            self.assertEqual(participant_page.count(f'class="chat-message chat-message--{direction}"'), 1)
+
     def test_simultaneous_applications_preserve_one_application_and_its_review(self):
         first, second = self.login("person"), self.login("person")
         form_fields = {

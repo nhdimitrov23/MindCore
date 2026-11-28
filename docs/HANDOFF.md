@@ -5,14 +5,14 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 ## Homepage and registration
 
 - The Bulgarian homepage has a hero with sign-in and sign-up links, an About section, and a booking walkthrough. The existing sample accounts still work, and the README lists their email addresses for rehearsal.
-- Registration accepts email and a password of at least eight characters with a required 18+ self-declaration. An unchecked declaration shows the adults-only message first. It creates participant accounts only. Age is self-declared, email ownership is unverified, and payments are simulated.
+- Registration accepts email and a password of at least eight characters with a required 18+ self-declaration. An unchecked declaration shows the adults-only message first. Registration offers participant and specialist accounts. Participants may enter a city at signup to personalize discovery immediately. Age is self-declared, email ownership is unverified, and payments are simulated.
 - Apply the third migration to update the display names of existing sample accounts. All 25 tests passed on macOS with PostgreSQL 18.7, including registration, sign-in, and sponsor funding.
 
 ## Accounts, administration, and coordination
 
 - The updated site adds participant and therapist registration, profile editing, therapist approval, sponsor account creation and budget controls, an application queue, public therapist locations, a session comparison page, and private booking messages. The account and funding upgrade was tested against a schema with an existing sponsored booking and preserved its ledger entries and balance. The full suite passed 43 tests on macOS.
 - Run the database migrations before starting the updated app. To create a separate admin login, run `python -m backend.db create-admin <email>` in your terminal and choose the password at the prompts.
-- Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment and a booking conversation with fictional details.
+- Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment, and a booking conversation with fictional details. The chat shows incoming and outgoing bubbles, sender names, and timestamps. The [ideas backlog](IDEAS.md) records the rightmost Profile tab for the later account-settings pass.
 
 ## Booking and availability
 
@@ -27,6 +27,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Works and verified
 
+- The signup and chat follow-up passed all 69 tests against local PostgreSQL in disposable schemas. Chromium checked the optional city field, role switching, chat layout, timestamps, wrapping, and keyboard access at 390 px and 1140 px.
 - All 68 tests passed with the city discovery changes and disposable PostgreSQL 18.7. Coverage includes saved-city discovery and overrides, UTC calendar availability, voucher checkout, role checks, competing bookings and debits, cancellation, and rollback after a failed ledger insert.
 - Mobile Chromium and Leaflet verified the saved Burgas view, a temporary Varna search, the nationwide view, and map focus with fictional specialists. The browser test blocked external tiles.
 - During the earlier M6 Arch rehearsal, Chromium at 390 px verified publishing, keyboard filtering and booking, and the sponsor change from €400 to €360 and from 0 to 1 funded booking. PostgreSQL contained one booking and one €40 ledger entry. `/health` returned HTTP 200.

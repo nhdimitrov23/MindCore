@@ -106,6 +106,42 @@ class DatabaseTests(DatabaseTestCase):
             "password": longer_password,
         }).status_code, 303)
 
+    def test_participant_signup_saves_city_and_preserves_it_on_duplicate_signup(self):
+        client = app.test_client()
+        email = f"city-{uuid4().hex}@dead-air.example"
+        password = secrets.token_urlsafe(12)
+        fields = {
+            "csrf_token": form_token(client.get("/signup")),
+            "email": email,
+            "password": password,
+            "age_confirmed": "yes",
+        }
+        invalid = client.post("/signup", data={**fields, "city": "x" * 101})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn('aria-invalid="true"', invalid.get_data(as_text=True))
+        first = client.post("/signup", data={**fields, "city": "  Burgas  "})
+        duplicate = client.post("/signup", data={**fields, "city": "Варна"})
+        self.assertEqual((first.status_code, first.location), (303, "/login"))
+        self.assertEqual((duplicate.status_code, duplicate.location), (303, "/login"))
+        with db.connect() as connection:
+            profile = connection.execute(
+                """
+                SELECT p.city FROM account_profiles AS p
+                JOIN accounts AS a ON a.id = p.account_id WHERE a.email = %s
+                """,
+                (email,),
+            ).fetchone()
+        self.assertEqual(profile, ("Бургас",))
+
+        login = client.get("/login")
+        self.assertEqual(client.post("/login", data={
+            "csrf_token": form_token(login), "email": email, "password": password,
+        }).status_code, 303)
+        directory = client.get("/therapists")
+        self.assertEqual(directory.status_code, 200)
+        self.assertRegex(directory.get_data(as_text=True), r'id="browse-city"[^>]+value="Бургас"')
+
+
     def test_rejects_a_url_for_the_wrong_database(self):
         dsn = make_conninfo(os.environ["DATABASE_URL"], dbname="postgres")
         with (
