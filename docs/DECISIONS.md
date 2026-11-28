@@ -9,3 +9,5 @@
 | 2026-11-28 | Follow the team's six-build roadmap and reduce the estimates to fit the remaining time. | This preserves the sequence of work and the six-hour freeze before submission. |
 | 2026-11-28 | Use seeded adult accounts and structured inputs. Defer unstructured requests and real verification. | The prototype can prove its coordination flow without collecting sensitive information. |
 | 2026-11-28 | Make M1 database-only. Put login, role enforcement, and the slot workflow in M2. | The receiving computer can establish and verify the database before starting the app features. |
+| 2026-11-28 | Keep one PostgreSQL Compose service and named volume. On an empty volume it creates `dead_air` and assigns ownership to the dedicated non-superuser `dead_air_app`. | Makes local setup repeatable and preserves initialized volumes between starts. |
+| 2026-11-28 | Run database regression tests in a disposable schema inside `dead_air`. | Tests migrations, seeding, and constraints on the same PostgreSQL instance without changing persistent demo accounts or balances. |
