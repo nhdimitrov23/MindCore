@@ -16,7 +16,7 @@
         <p>Разгледайте специалистите, техните публикувани адреси и свободни часове.</p>
       </div>
       <div class="workspace-panel">
-        <form class="form-stack city-search" method="get" action="{{ url_for('slots.therapist_map') }}" aria-label="Търсене по град">
+        <form class="form-stack city-search" method="get" action="{{ url_for('slots.therapist_map') }}" aria-label="Търсене на специалисти">
           <label for="browse-city">Град</label>
           <input id="browse-city" name="city" type="search" list="browse-cities" maxlength="100"
                  value="{{ city.name if city else (search or '') }}" autocomplete="off"
@@ -27,10 +27,14 @@
           {% if city_error %}
             <p id="unknown-city" class="form-error" role="alert">Градът не е намерен. Опитайте с име от списъка.</p>
           {% endif %}
+          <label class="form-check" for="available-specialists">
+            <input id="available-specialists" name="available" type="checkbox" value="1"{% if available %} checked{% endif %}>
+            Само специалисти със свободни часове
+          </label>
           <div class="filter-actions">
-            <button class="action action-secondary" type="submit">Покажете града</button>
+            <button class="action action-secondary" type="submit">Приложете филтрите</button>
             {% if city or search %}
-              <a href="{{ url_for('slots.therapist_map', city='') }}">Всички градове</a>
+              <a href="{{ url_for('slots.therapist_map', city='', available=available) }}">Всички градове</a>
             {% endif %}
           </div>
         </form>
@@ -69,6 +73,8 @@
               </li>
             {% endfor %}
           </ul>
+        {% elif available %}
+          <p class="empty-state">В момента няма специалисти със свободни часове.</p>
         {% else %}
           <p class="empty-state">Все още няма специалисти в каталога.</p>
         {% endif %}

@@ -19,6 +19,7 @@ from flask import (
     session,
     url_for,
 )
+from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from pydantic import (
     BaseModel,
@@ -44,6 +45,7 @@ CityName = Annotated[
 AUTH_LIMITS = {
     "login": (30, 8, timedelta(minutes=5)),
     "signup": (6, 3, timedelta(minutes=15)),
+    "settings": (30, 8, timedelta(minutes=5)),
 }
 
 
@@ -54,16 +56,19 @@ class Account(NamedTuple):
     status: str = "active"
 
 
+EmailAddress = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        max_length=254,
+        pattern=r"^[^\x00-\x20\x7f\s@]+@[^\x00-\x20\x7f\s@]+\.[^\x00-\x20\x7f\s@]+$",
+    ),
+]
+
+
 class LoginFields(BaseModel):
-    email: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True,
-            to_lower=True,
-            max_length=254,
-            pattern=r"^[^\x00-\x20\x7f\s@]+@[^\x00-\x20\x7f\s@]+\.[^\x00-\x20\x7f\s@]+$",
-        ),
-    ]
+    email: EmailAddress
     password: str = Field(min_length=1)
 
 
@@ -78,6 +83,30 @@ class SignupFields(LoginFields):
     def legacy_participant_role(cls, value):
         # Before role selection, signup ignored this field and always created a participant.
         return "person" if value == "sponsor" else value
+
+
+class SettingsFields(BaseModel):
+    current_password: str = Field(min_length=1)
+
+
+class EmailSettings(SettingsFields):
+    email: EmailAddress
+
+
+class PasswordSettings(SettingsFields):
+    new_password: str = Field(min_length=8)
+    confirm_password: str
+
+    @field_validator("confirm_password")
+    @classmethod
+    def passwords_match(cls, value, info):
+        if value != info.data.get("new_password"):
+            raise ValueError("The new passwords must match.")
+        return value
+
+
+class ClosureSettings(SettingsFields):
+    confirmed: Literal["yes"]
 
 
 class ProfileFields(BaseModel):
@@ -203,8 +232,12 @@ def open_session(email, password, previous_token):
         if account is None or not is_valid:
             return None
         active_account = connection.execute(
-            "SELECT id FROM accounts WHERE id = %s AND status <> 'disabled' FOR SHARE",
-            (account[0],),
+            """
+            SELECT id FROM accounts
+            WHERE id = %s AND email = %s AND password_hash = %s AND status <> 'disabled'
+            FOR SHARE
+            """,
+            (account[0], email, account[1]),
         ).fetchone()
         if active_account is None:
             return None
@@ -336,8 +369,9 @@ def get_profile(account_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             """
-            SELECT city, office_address, latitude, longitude, qualification
-            FROM account_profiles WHERE account_id = %s
+            SELECT a.email, p.city, p.office_address, p.latitude, p.longitude, p.qualification
+            FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
+            WHERE a.id = %s
             """,
             (account_id,),
         ).fetchone() or {}
@@ -390,9 +424,7 @@ def account():
         abort(403, "Профилът ви няма достъп до това действие.")
     if request.method == "GET":
         profile = get_profile(current.id)
-        return render_template("account.html", account=current, values={
-            **profile, "display_name": current.display_name,
-        })
+        return render_account(current, profile=profile)
 
     values = request.form.to_dict()
     profile_fields = SpecialistProfileFields if current.role == "specialist" else ProfileFields
@@ -413,13 +445,120 @@ def account():
             for issue in error.errors(include_url=False, include_context=False, include_input=False)
         )
         errors = {field: messages[field] for field in invalid_fields}
-        return render_template(
-            "account.html", account=current, values=values, errors=errors
-        ), 400
+        return render_account(current, values=values, errors=errors, status=400)
 
     save_profile(current, fields)
     flash("Промените са запазени.", "profile_success")
     return redirect(url_for("auth.account"), code=303)
+
+
+def render_account(account, *, profile=None, values=None, errors=None, settings_error=None, status=200):
+    if profile is None:
+        profile = get_profile(account.id)
+    saved_values = {key: value for key, value in profile.items() if value is not None}
+    return render_template(
+        "account.html",
+        account=account,
+        values={**saved_values, "display_name": account.display_name} if values is None else values,
+        email=saved_values.get("email", ""),
+        errors=errors,
+        settings_error=settings_error,
+    ), status
+
+
+SETTINGS_VALIDATION_MESSAGES = {
+    "current_password": "Въведете настоящата си парола.",
+    "email": "Въведете валиден имейл.",
+    "new_password": "Новата парола трябва да е поне 8 знака.",
+    "confirm_password": "Повторете новата парола. Двете пароли трябва да съвпадат.",
+    "confirmed": "Потвърдете, че искате да закриете профила.",
+}
+
+
+@routes.post("/account/settings/email")
+def change_email():
+    return account_settings("email", EmailSettings, "Имейлът е променен. Влезте с новия си имейл.")
+
+
+@routes.post("/account/settings/password")
+def change_password():
+    return account_settings("password", PasswordSettings, "Паролата е променена. Влезте с новата си парола.")
+
+
+@routes.post("/account/settings/close")
+def close_account():
+    return account_settings("close", ClosureSettings, "Профилът ви е закрит.")
+
+
+def account_settings(action, model, success):
+    current = current_account()
+    if current is None:
+        abort(401, "Влезте в профила си, за да продължите.")
+    if current.role not in ("person", "specialist"):
+        abort(403, "Профилът ви няма достъп до това действие.")
+
+    try:
+        fields = model.model_validate(request.form.to_dict())
+    except ValidationError as error:
+        field = error.errors(include_url=False, include_context=False, include_input=False)[0]["loc"][0]
+        return render_account(current, settings_error=(action, SETTINGS_VALIDATION_MESSAGES[field]), status=400)
+
+    limit_bucket = enforce_auth_limit("settings", str(current.id))
+    try:
+        failure = update_account_settings(current, fields, session_digest(request.cookies.get(COOKIE_NAME)), limit_bucket)
+    except UniqueViolation as error:
+        if error.diag.constraint_name != "accounts_email_key":
+            raise
+        failure = ("Този имейл вече се използва.", 409)
+    if failure:
+        message, status = failure
+        return render_account(current, settings_error=(action, message), status=status)
+    return sign_out_response(success)
+
+
+def update_account_settings(account, fields, digest, limit_bucket):
+    with db.connect() as connection:
+        # Booking and checkout take shared account locks before they create reservations.
+        locked = connection.execute(
+            "SELECT password_hash FROM accounts WHERE id = %s AND status <> 'disabled' FOR UPDATE",
+            (account.id,),
+        ).fetchone()
+        signed_in = locked and connection.execute(
+            """
+            SELECT 1 FROM web_sessions
+            WHERE account_id = %s AND token_digest = %s AND expires_at > clock_timestamp()
+            """,
+            (account.id, digest),
+        ).fetchone()
+        if not signed_in:
+            abort(401, "Сесията ви е изтекла. Влезте отново.")
+        if not db.verify_password(fields.current_password, locked[0]):
+            return "Настоящата парола е неправилна.", 403
+
+        if isinstance(fields, EmailSettings):
+            connection.execute("UPDATE accounts SET email = %s WHERE id = %s", (fields.email, account.id))
+        elif isinstance(fields, PasswordSettings):
+            connection.execute(
+                "UPDATE accounts SET password_hash = %s WHERE id = %s",
+                (db.hash_password(fields.new_password), account.id),
+            )
+        else:
+            appointment = connection.execute(
+                """
+                SELECT 1 FROM bookings AS b JOIN slots AS s ON s.id = b.slot_id
+                WHERE (b.person_id = %s OR s.specialist_id = %s)
+                  AND s.cancelled_at IS NULL AND s.ends_at > clock_timestamp()
+                LIMIT 1
+                """,
+                (account.id, account.id),
+            ).fetchone()
+            if appointment:
+                return "Профилът има предстоящ или текущ час. Уговорете отмяната му или изчакайте да приключи.", 409
+            connection.execute("UPDATE accounts SET status = 'disabled' WHERE id = %s", (account.id,))
+
+        connection.execute("DELETE FROM web_sessions WHERE account_id = %s", (account.id,))
+        connection.execute("DELETE FROM auth_attempt_limits WHERE bucket = %s", (limit_bucket,))
+    return None
 
 
 @routes.route("/login", methods=["GET", "POST"])
@@ -453,7 +592,13 @@ def login():
 @routes.post("/logout")
 def logout():
     revoke_session(request.cookies.get(COOKIE_NAME))
+    return sign_out_response()
+
+
+def sign_out_response(message=None):
     session.clear()
+    if message:
+        flash(message, "settings_success")
     response = redirect(url_for("auth.login"), code=303)
     response.delete_cookie(
         COOKIE_NAME,

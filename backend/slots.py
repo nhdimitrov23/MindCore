@@ -79,6 +79,7 @@ class ReservationTarget(BaseModel):
 
 class DirectoryLocation(BaseModel):
     city: str | None = Field(default=None, max_length=100)
+    available: Literal["1"] | None = None
 
 
 class CancellationFields(BaseModel):
@@ -158,19 +159,26 @@ MONTH_NAMES = (
     "Юли", "Август", "Септември", "Октомври", "Ноември", "Декември",
 )
 
-PERSON_SLOT_AVAILABILITY = """
+OPEN_SLOT = """
+    s.starts_at > now() AND s.cancelled_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
+"""
+
+FUNDED_SLOT = """
+    (s.kind <> 'sponsored' OR (
+        SELECT COALESCE(sum(f.balance_cents), 0)
+        FROM sponsor_funds AS f
+        JOIN accounts AS sponsor ON sponsor.id = f.sponsor_id
+        WHERE sponsor.role = 'sponsor' AND sponsor.status = 'active'
+    ) >= %(fund_cents)s)
+"""
+
+PERSON_SLOT_AVAILABILITY = f"""
     SELECT s.id, s.kind, s.starts_at, s.ends_at, s.specialist_id, a.display_name AS specialist,
-           (s.kind <> 'sponsored' OR (
-               SELECT COALESCE(sum(f.balance_cents), 0)
-               FROM sponsor_funds AS f
-               JOIN accounts AS sponsor ON sponsor.id = f.sponsor_id
-               WHERE sponsor.role = 'sponsor' AND sponsor.status = 'active'
-           ) >= %(fund_cents)s) AS can_reserve
+           {FUNDED_SLOT} AS can_reserve
     FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
-    WHERE a.role = 'specialist' AND a.status = 'active' AND s.starts_at > now()
+    WHERE a.role = 'specialist' AND a.status = 'active' AND {OPEN_SLOT}
       AND s.starts_at BETWEEN %(start)s AND %(end)s
-      AND s.cancelled_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
       AND (%(kind)s::text IS NULL OR s.kind = %(kind)s)
       AND (%(specialist)s::bigint IS NULL OR s.specialist_id = %(specialist)s)
       AND (%(other_than)s::bigint IS NULL OR s.specialist_id <> %(other_than)s)
@@ -593,31 +601,37 @@ def session_choices():
     )
 
 
-def get_therapists():
+def get_therapists(*, available_only=False):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
-            """
+            f"""
             SELECT a.id, a.display_name, p.city, p.office_address, p.qualification,
                    p.latitude::float8 AS latitude, p.longitude::float8 AS longitude
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE a.role = 'specialist' AND a.status = 'active'
+              AND (NOT %(available_only)s OR EXISTS (
+                  SELECT 1 FROM slots AS s
+                  WHERE s.specialist_id = a.id AND {OPEN_SLOT} AND {FUNDED_SLOT}
+              ))
             ORDER BY a.display_name, p.city, a.id
-            """
+            """,
+            {"available_only": available_only, "fund_cents": BOOKING_TYPES["sponsored"].fund_cents},
         ).fetchall()
 
 
 @routes.get("/therapists")
 def therapist_map():
     try:
-        search = DirectoryLocation(city=request.args.get("city")).city
+        filters = DirectoryLocation(city=request.args.get("city"), available=request.args.get("available"))
     except ValidationError:
-        abort(400, "Въведете име на град до 100 знака.")
+        abort(400, "Проверете филтрите. Допустими са имена на градове до 100 знака.")
+    search = filters.city
     if search is None:
         city = participant_city(auth.current_account())
     else:
         search = search.strip()
         city = localities.find_city(search)
-    offices = localities.by_proximity(get_therapists(), city)
+    offices = localities.by_proximity(get_therapists(available_only=filters.available == "1"), city)
     pins = [
         {
             "name": office["display_name"],
@@ -631,6 +645,7 @@ def therapist_map():
     return render_template(
         "therapist_map.html", offices=offices, pins=pins, city=city,
         city_suggestions=localities.CITY_SUGGESTIONS, search=search, city_error=bool(search and not city),
+        available=filters.available,
     )
 
 

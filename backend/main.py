@@ -142,7 +142,7 @@ def protect_response(response):
 
 @app.get("/")
 def home() -> str:
-    return render_template("index.html")
+    return render_template("index.html", account=auth.current_account())
 
 
 @app.get("/how-it-works")

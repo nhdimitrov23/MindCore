@@ -1,0 +1,63 @@
+{% macro current_password(action) %}
+  <label for="{{ action }}-current-password">Настояща парола</label>
+  <input id="{{ action }}-current-password" name="current_password" type="password" autocomplete="current-password" required>
+{% endmacro %}
+{% macro credentials(action) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if settings_error and settings_error[0] == action %}
+    <p class="form-error" role="alert" tabindex="-1" data-form-error>{{ settings_error[1] }}</p>
+  {% endif %}
+{% endmacro %}
+
+<section class="workspace-section" aria-labelledby="sign-in-settings-heading">
+  <h2 id="sign-in-settings-heading">Данни за вход</h2>
+  <p>При промяна на имейла или паролата ще излезете от профила на всички устройства.</p>
+  <div class="workspace-panel">
+    <h3 id="change-email-heading">Промяна на имейл</h3>
+    {% if email %}<p>Настоящ имейл: <strong>{{ email }}</strong></p>{% endif %}
+    <form class="form-stack" method="post" action="{{ url_for('auth.change_email') }}"
+          aria-labelledby="change-email-heading" data-pending-message="Запазване на имейла…">
+      {{ credentials('email') }}
+      <label for="new-email">Нов имейл</label>
+      <input id="new-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      {{ current_password('email') }}
+      <button class="action action-secondary" type="submit">Промяна на имейл</button>
+      <span class="form-status" role="status"></span>
+    </form>
+  </div>
+  <div class="workspace-panel">
+    <h3 id="change-password-heading">Промяна на парола</h3>
+    <form class="form-stack" method="post" action="{{ url_for('auth.change_password') }}"
+          aria-labelledby="change-password-heading" data-pending-message="Запазване на паролата…">
+      {{ credentials('password') }}
+      {{ current_password('password') }}
+      <label for="new-password">Нова парола</label>
+      <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="8"
+             aria-describedby="new-password-hint" required>
+      <small id="new-password-hint">Използвайте поне 8 знака.</small>
+      <label for="confirm-new-password">Повторете новата парола</label>
+      <input id="confirm-new-password" name="confirm_password" type="password" autocomplete="new-password" required>
+      <button class="action action-secondary" type="submit">Промяна на парола</button>
+      <span class="form-status" role="status"></span>
+    </form>
+  </div>
+</section>
+
+<section class="workspace-section" aria-labelledby="close-account-heading">
+  <h2 id="close-account-heading">Закриване на профила</h2>
+  <p id="close-account-hint">Достъпът до профила се спира на всички устройства. Данните за профила,
+    резервациите и финансирането се запазват. Можете да закриете профила след края или отмяната
+    на всички потвърдени часове.</p>
+  <form class="form-stack" method="post" action="{{ url_for('auth.close_account') }}"
+        aria-labelledby="close-account-heading" aria-describedby="close-account-hint"
+        data-pending-message="Закриване на профила…">
+    {{ credentials('close') }}
+    {{ current_password('close') }}
+    <label class="form-check" for="confirm-closure">
+      <input id="confirm-closure" name="confirmed" type="checkbox" value="yes" required>
+      Потвърждавам закриването на профила.
+    </label>
+    <button class="action action-secondary" type="submit">Закриване на профила</button>
+    <span class="form-status" role="status"></span>
+  </form>
+</section>

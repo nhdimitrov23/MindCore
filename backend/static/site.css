@@ -54,6 +54,11 @@ body {
   text-underline-offset: 0.25em;
 }
 
+.home-profile-link {
+  font-weight: 750;
+  margin-inline-start: auto;
+}
+
 .home-hero {
   padding-block: clamp(3rem, 8.5vw, 7rem) clamp(3.25rem, 7vw, 6rem);
 }

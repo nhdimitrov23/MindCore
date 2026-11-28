@@ -14,7 +14,7 @@
         <h1 id="login-heading">Вход</h1>
         <p>Влезте с имейла и паролата си.</p>
         {% if request.method == "GET" %}
-          {% for message in get_flashed_messages(category_filter=["signup_success"]) %}
+          {% for message in get_flashed_messages(category_filter=["signup_success", "settings_success"]) %}
             <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
           {% endfor %}
         {% endif %}

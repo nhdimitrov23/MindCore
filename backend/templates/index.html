@@ -8,6 +8,9 @@
         <a href="{{ url_for('slots.therapist_map') }}">Карта на специалистите</a>
         <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
         <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>
+        {% if account and account.role in ('person', 'specialist') %}
+          <a class="home-profile-link" href="{{ url_for('auth.account') }}">Моят профил</a>
+        {% endif %}
       </nav>
     </header>
     <main id="main-content" tabindex="-1">
@@ -15,8 +18,12 @@
         <h1 id="hero-title">Психологическа подкрепа започва с един час.</h1>
         <p class="home-intro">Намерете свободен час със специалист, сравнете възможностите и резервирайте, когато сте готови.</p>
         <div class="home-actions">
-          <a class="action home-action" href="{{ url_for('auth.signup') }}">Регистрация</a>
-          <a class="action home-action-secondary" href="{{ url_for('auth.login') }}">Вход</a>
+          {% if account %}
+            <a class="action home-action" href="{{ url_for('slots.dashboard') }}">Към моето табло</a>
+          {% else %}
+            <a class="action home-action" href="{{ url_for('auth.signup') }}">Регистрация</a>
+            <a class="action home-action-secondary" href="{{ url_for('auth.login') }}">Вход</a>
+          {% endif %}
         </div>
       </section>
       <section class="home-about" id="about" aria-labelledby="about-title" data-register="calm">

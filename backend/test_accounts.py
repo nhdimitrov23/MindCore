@@ -75,9 +75,10 @@ class AccountTests(unittest.TestCase):
         self.assertRegex(page, r'<input type="hidden" id="longitude" name="longitude"\s+value="25\.12345"')
 
     def test_specialist_profile_requires_a_coordinate_pair(self):
-        with patch("backend.auth.current_account", return_value=SimpleNamespace(
-            id=2, display_name="Демо терапевт", role="specialist", status="pending"
-        )):
+        with (
+            patch("backend.auth.current_account", return_value=auth.Account(2, "Демо терапевт", "specialist", "pending")),
+            patch("backend.auth.get_profile", return_value={}),
+        ):
             response = self.client.post("/account", data={
                 "csrf_token": form_token(self.client.get("/login")),
                 "display_name": "Демо терапевт",

@@ -41,7 +41,8 @@
             {% for message in errors.values() %}<li>{{ message }}</li>{% endfor %}
           </ul>
         {% endif %}
-        <form class="form-stack" method="post" data-pending-message="Запазване на профила…">
+        <form class="form-stack" method="post" action="{{ url_for('auth.account') }}"
+              data-pending-message="Запазване на профила…">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label for="display-name">Име</label>
           <input id="display-name" name="display_name" value="{{ values.display_name|default('') }}"
@@ -86,6 +87,7 @@
           <span class="form-status" role="status"></span>
         </form>
       </section>
+      {% include "account_settings.html" %}
     </div>
   </main>
 {% endblock %}

@@ -25,7 +25,7 @@ window.addEventListener("pageshow", () => {
   }
 });
 
-document.querySelector("[data-confirmation]")?.focus();
+document.querySelector("[data-form-error], [data-confirmation]")?.focus();
 
 const calendarPicker = document.querySelector("[data-calendar-url]");
 

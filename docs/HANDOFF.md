@@ -12,12 +12,12 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 - The updated site adds participant and therapist registration, profile editing, therapist approval, sponsor account creation and budget controls, an application queue, public therapist locations, a session comparison page, and private booking messages. The account and funding upgrade was tested against a schema with an existing sponsored booking and preserved its ledger entries and balance. The full suite passed 43 tests on macOS.
 - Run the database migrations before starting the updated app. To create a separate admin login, run `python -m backend.db create-admin <email>` in your terminal and choose the password at the prompts.
-- Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment, and a booking conversation with fictional details. The chat shows incoming and outgoing bubbles, sender names, and timestamps. The [ideas backlog](IDEAS.md) records the rightmost Profile tab for the later account-settings pass.
+- Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment, and a booking conversation with fictional details. Use separate throwaway accounts to rehearse reauthentication and closure. The chat shows incoming and outgoing bubbles, sender names, and timestamps. Signed-in participants and specialists can open **Моят профил** from the rightmost homepage navigation link. The profile changes email or password and closes the account with the current password. Each operation signs the account out on all devices. Closure waits for confirmed appointments to finish or be cancelled and preserves records.
 
 ## Booking and availability
 
 - Participants can book from the availability search, filter by therapist and time, request another time, and check other therapists for the same start. Therapists can offer an open slot in response, and the participant decides whether to book it.
-- A saved participant city now centers the map when opened and puts local specialists first in the directory, booking filters, and appointment results. The directory accepts a temporary city choice. Approximate ranking uses office pins when present and city centers otherwise. Unrecognized or missing places use the default view. [GeoNames data](https://www.geonames.org/export/)
+- A saved participant city now centers the map when opened and puts local specialists first in the directory, booking filters, and appointment results. The directory accepts a temporary city choice and can filter out specialists without a bookable upcoming appointment. Approximate ranking uses office pins when present and city centers otherwise. Unrecognized or missing places use the default view. [GeoNames data](https://www.geonames.org/export/)
 - Specialists land on the Hours tab, where approved accounts see who booked, when, and can cancel an upcoming slot. The separate Profile tab contains account details and the office map. Cancelling preserves the reservation history and atomically returns simulated funding. Migration 010 normalizes specialist role aliases and default names, preserving profile names and approval status.
 
 ## Security hardening
@@ -27,6 +27,8 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Works and verified
 
+- All 73 tests passed on Windows against local PostgreSQL with disposable schemas, including credential changes, session revocation, account closure, available specialist filtering, and the sponsored booking flow. Lint passed for the changed Python files.
+- Chromium at 390 px and 1140 px verified the rightmost Profile link, visible keyboard focus, recovery after an incorrect current password, profile city saving, saved-city map centering, and the availability filter's empty state. External map tiles were blocked during the check.
 - The signup and chat follow-up passed all 69 tests against local PostgreSQL in disposable schemas. Chromium checked the optional city field, role switching, chat layout, timestamps, wrapping, and keyboard access at 390 px and 1140 px.
 - All 68 tests passed with the city discovery changes and disposable PostgreSQL 18.7. Coverage includes saved-city discovery and overrides, UTC calendar availability, voucher checkout, role checks, competing bookings and debits, cancellation, and rollback after a failed ledger insert.
 - Mobile Chromium and Leaflet verified the saved Burgas view, a temporary Varna search, the nationwide view, and map focus with fictional specialists. The browser test blocked external tiles.
@@ -48,6 +50,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Decisions made since the last handoff
 
+- Email and password changes and account closure require the current password and end all active sessions. Closing a profile preserves booking history and waits for active and future appointments to be resolved. The map keeps participant location at city level and accepts only a specialist's published office pin.
 - Use one PostgreSQL Compose service on all three platforms. The tracked `.env.example` shows fictional values, and AGENTS.md documents that convention. Each computer uses its private `.env` and its own PostgreSQL volume.
 
 ## Environment
@@ -58,7 +61,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The cross-platform handoff was published at `ad07663e0fcf92c1e6a16a0c5b93311ac5b5dee1`. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The account settings work started from the synced signup and chat commit `57c643cdd39293892a76436a01b441861fe6d8a1`. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status
