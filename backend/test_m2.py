@@ -107,6 +107,17 @@ class MilestoneTwoTests(unittest.TestCase):
             self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
         self.assertEqual([call.args for call in reserve.call_args_list], [(3, 1)] * 4)
 
+    def test_participant_filters_reject_invalid_input_before_querying_slots(self):
+        with (
+            patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
+            patch("backend.slots.get_person_slots", return_value=([], [])) as slots,
+        ):
+            for query in ("day=2030-02-30", "day=0", "kind=unknown"):
+                with self.subTest(query=query):
+                    response = self.client.get(f"/slots?{query}")
+                    self.assertEqual(response.status_code, 400)
+            slots.assert_not_called()
+
     def test_password_verification_preserves_the_existing_scrypt_format(self):
         password = secrets.token_urlsafe(18)
         stored = db.hash_password(password)

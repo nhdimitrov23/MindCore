@@ -1,6 +1,6 @@
 """Publish and reserve simulated appointments and show sponsor fund totals."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal, NamedTuple
 
 from flask import (
@@ -73,6 +73,28 @@ class ReservationTarget(BaseModel):
     slot_id: int = Field(ge=1, le=2**63 - 1)
 
 
+class SlotFilters(BaseModel):
+    day: date | None = None
+    kind: BookingKind | None = None
+
+    @field_validator("day", mode="before")
+    @classmethod
+    def parse_day(cls, value):
+        if value is None:
+            return None
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError("Use YYYY-MM-DD.")
+        return parsed
+
+
+def read_slot_filters():
+    try:
+        return SlotFilters(day=request.args.get("day") or None, kind=request.args.get("kind") or None)
+    except ValidationError:
+        abort(400, "Изберете валидна дата (UTC) и вид на часа.")
+
+
 @routes.app_template_filter("euro")
 def format_euro(cents):
     euros, remainder = divmod(cents, 100)
@@ -92,7 +114,7 @@ def get_specialist_slots(account_id):
         ).fetchall()
 
 
-def get_person_slots(account_id):
+def get_person_slots(account_id, filters):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         available = cursor.execute(
             """
@@ -100,15 +122,22 @@ def get_person_slots(account_id):
                    (s.kind <> 'sponsored' OR EXISTS (
                        SELECT 1 FROM sponsor_funds AS f
                        JOIN accounts AS sponsor ON sponsor.id = f.sponsor_id
-                       WHERE sponsor.email = %s AND sponsor.role = 'sponsor'
-                         AND f.balance_cents >= %s
+                       WHERE sponsor.email = %(sponsor)s AND sponsor.role = 'sponsor'
+                         AND f.balance_cents >= %(fund_cents)s
                    )) AS can_reserve
             FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
             WHERE s.starts_at > now()
               AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
+              AND (%(day)s::date IS NULL OR (s.starts_at AT TIME ZONE 'UTC')::date = %(day)s)
+              AND (%(kind)s::text IS NULL OR s.kind = %(kind)s)
             ORDER BY s.starts_at
             """,
-            (db.DEMO_SPONSOR_EMAIL, BOOKING_TYPES["sponsored"].fund_cents),
+            {
+                "sponsor": db.DEMO_SPONSOR_EMAIL,
+                "fund_cents": BOOKING_TYPES["sponsored"].fund_cents,
+                "day": filters.day,
+                "kind": filters.kind,
+            },
         ).fetchall()
         reservations = cursor.execute(
             """
@@ -211,10 +240,13 @@ def reserve_slot(person_id, slot_id):
 def render_dashboard(account, error=None, code=200, values=None):
     visible_slots, reservations = [], []
     fund = None
+    filter_values = {}
     if account.role == "specialist":
         visible_slots = get_specialist_slots(account.id)
     elif account.role == "person":
-        visible_slots, reservations = get_person_slots(account.id)
+        filters = read_slot_filters()
+        visible_slots, reservations = get_person_slots(account.id, filters)
+        filter_values = filters.model_dump(mode="json", exclude_none=True)
     elif account.role == "sponsor":
         fund = get_sponsor_totals(account.id)
     return render_template(
@@ -224,6 +256,7 @@ def render_dashboard(account, error=None, code=200, values=None):
         reservations=reservations,
         booking_types=BOOKING_TYPES,
         fund=fund,
+        filter_values=filter_values,
         error=error,
         values=values or {},
     ), code
@@ -268,6 +301,7 @@ def publish():
 def reserve(slot_id):
     account = auth.require_role("person")
     auth.require_csrf()
+    filters = read_slot_filters()
     try:
         target = ReservationTarget(slot_id=slot_id)
     except ValidationError:
@@ -279,4 +313,6 @@ def reserve(slot_id):
     if booking_id is None:
         abort(409, "Този час вече не е наличен.")
     flash("Резервацията е потвърдена.", "success")
-    return redirect(url_for("slots.dashboard"), code=303)
+    return redirect(
+        url_for("slots.dashboard", **filters.model_dump(mode="json", exclude_none=True)), code=303
+    )

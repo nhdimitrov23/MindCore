@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
+from urllib.parse import urlencode
 
 from backend import db
 from backend.main import app
@@ -113,6 +114,37 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertNotIn("Демо участник", summary)
         self.assertNotIn("person@dead-air.example", summary)
         self.assertEqual(sponsor.post(f"/slots/{slot_id}/reserve").status_code, 403)
+
+    def test_participant_filters_use_utc_start_and_keep_selection_after_booking(self):
+        self.start = self.start.replace(hour=22)
+        specialist = self.login("specialist")
+        matching = self.publish(specialist, "sponsored")
+        next_day = self.publish(specialist, "sponsored", 1)
+        other_kind = self.publish(specialist, "standard", -1)
+        person = self.login("person")
+        day = self.start.date().isoformat()
+        query = urlencode({"day": day, "kind": "sponsored"})
+        dashboard = person.get(f"/slots?{query}")
+        self.assertEqual(dashboard.status_code, 200)
+        page = dashboard.get_data(as_text=True)
+        self.assertIn(f'value="{day}"', page)
+        self.assertIn('value="sponsored" selected', page)
+        self.assertIn(f'/slots/{matching}/reserve?', page)
+        self.assertNotIn(f'/slots/{next_day}/reserve', page)
+        self.assertNotIn(f'/slots/{other_kind}/reserve', page)
+
+        booked = person.post(
+            f"/slots/{matching}/reserve?{query}",
+            data={"csrf_token": form_token(dashboard)},
+        )
+        self.assertEqual(booked.status_code, 303)
+        self.assertEqual(booked.location, f"/slots?{query}")
+        result = person.get(booked.location).get_data(as_text=True)
+        self.assertIn("Резервацията е потвърдена.", result)
+        self.assertIn("Няма свободни часове за избраните филтри.", result)
+        self.assertIn(f'value="{day}"', result)
+        self.assertIn('value="sponsored" selected', result)
+        self.assertEqual(self.totals(), (36_000, 1, 4000, 1))
 
     def test_sponsor_totals_are_scoped_to_the_signed_in_sponsor(self):
         def remove_sponsor(sponsor_id):

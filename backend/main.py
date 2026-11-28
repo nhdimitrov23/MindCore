@@ -43,6 +43,11 @@ def home() -> str:
     return render_template("index.html")
 
 
+@app.get("/how-it-works")
+def how_it_works() -> str:
+    return render_template("how_it_works.html")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return HealthResponse().model_dump()

@@ -50,7 +50,7 @@
                   <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
                 {% endfor %}
               </select>
-              <div class="date-fields">
+              <div class="field-grid">
                 <div>
                   <label for="starts_at">Начало (UTC)</label>
                   <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
@@ -87,7 +87,30 @@
       {% elif account.role == "person" %}
         <div class="dashboard-grid">
           <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
-            <h2 id="available-heading">Свободни часове</h2>
+            <h2 id="available-heading" tabindex="-1">Свободни часове</h2>
+            <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='available-heading') }}" aria-label="Филтри за свободните часове">
+              <div class="field-grid">
+                <div>
+                  <label for="filter-day">Дата (UTC)</label>
+                  <input id="filter-day" type="date" name="day" value="{{ filter_values.get('day', '') }}">
+                </div>
+                <div>
+                  <label for="filter-kind">Вид на часа</label>
+                  <select id="filter-kind" name="kind">
+                    <option value="">Всички видове</option>
+                    {% for kind, rates in booking_types.items() %}
+                      <option value="{{ kind }}"{% if filter_values.get('kind') == kind %} selected{% endif %}>{{ rates.label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div class="filter-actions">
+                <button class="action action-secondary" type="submit">Покажете часовете</button>
+                {% if filter_values %}
+                  <a href="{{ url_for('slots.dashboard', _anchor='available-heading') }}">Изчистете филтрите</a>
+                {% endif %}
+              </div>
+            </form>
             {% if slots %}
               <ul class="slot-list">
                 {% for slot in slots %}
@@ -100,7 +123,7 @@
                       {{ price_details(slot.kind, rates.person_cents, rates.specialist_cents) }}
                     </div>
                     {% if slot.can_reserve %}
-                      <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
+                      <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id, **filter_values) }}" data-pending-message="Резервиране…">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button class="action action-primary" type="submit" aria-label="Резервирайте {{ rates.label|lower }} час на {{ slot.starts_at|slot_time }}">Резервирайте</button>
                         <span class="form-status" role="status"></span>
@@ -112,7 +135,9 @@
                 {% endfor %}
               </ul>
             {% else %}
-              <p class="empty-state">В момента няма свободни часове.</p>
+              <p class="empty-state">
+                {% if filter_values %}Няма свободни часове за избраните филтри.{% else %}В момента няма свободни часове.{% endif %}
+              </p>
             {% endif %}
           </section>
           <section class="workspace-section workspace-panel" aria-labelledby="reservations-heading">
@@ -146,6 +171,7 @@
               </li>
             {% endfor %}
           </ul>
+          <p><a href="{{ url_for('how_it_works') }}">Как работи демото</a></p>
         </section>
 
       {% elif account.role == "sponsor" %}
