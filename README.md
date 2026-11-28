@@ -1,12 +1,21 @@
 # Dead Air
 
-Dead Air is a coordination platform for funded, confidential appointments in specialists’ free slots. Flask serves the Bulgarian status page and the JSON health endpoint from one process.
+Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build has a status page and the M1 database foundation. Sign-in, slot publishing, booking, and sponsor totals are planned in the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
+
+The original split frontend and API were consolidated into one Python Flask app. Flask renders Jinja templates, serves plain CSS, and returns JSON. There is no separate frontend build or server. [Decisions](docs/DECISIONS.md)
+
+| Service | Local address | Purpose |
+| --- | --- | --- |
+| Flask | [127.0.0.1:8000](http://127.0.0.1:8000/) | `GET /` renders the Bulgarian status page. `GET /health` returns `{"status":"ok"}`. |
+| PostgreSQL 18.7 | `127.0.0.1:5432` | Docker Compose service `db`. Data stays in the named volume `postgres-data`. |
 
 ## Run the app
 
-Run these commands from the repository root with Python 3.14.
+Run all commands from the root of your clone. Use Python 3.14. The backend versions are pinned in [backend/requirements.txt](backend/requirements.txt). The homepage and health endpoint work before PostgreSQL is set up. Use PostgreSQL for migrations, seeding, and database tests.
 
-### Arch Linux
+### Arch Linux (Bash or Fish)
+
+Create the virtual environment and install packages once per checkout. Run the last command to start an existing setup.
 
 ```bash
 python -m venv backend/.venv-dead-air
@@ -22,11 +31,11 @@ backend\.venv-dead-air\Scripts\python.exe -m pip install -r backend\requirements
 backend\.venv-dead-air\Scripts\python.exe -m flask --app backend.main run --host 127.0.0.1 --port 8000
 ```
 
-Open [Dead Air](http://127.0.0.1:8000/) and look for **Приложението работи.** [The health endpoint](http://127.0.0.1:8000/health) returns `{"status":"ok"}`. Both routes are available before PostgreSQL setup. The health endpoint reports the Flask process status.
+Leave the terminal running and open [Dead Air](http://127.0.0.1:8000/). You should see **Приложението работи.** Open [the health endpoint](http://127.0.0.1:8000/health) to inspect the JSON. This check confirms Flask is responding. It does not query the database. Press **Ctrl+C** to stop Flask.
 
-## Verify the app
+### Verify the app
 
-On Arch Linux:
+Run the route tests from the clone root. On Arch:
 
 ```bash
 backend/.venv-dead-air/bin/python -m pip check
@@ -40,15 +49,48 @@ backend\.venv-dead-air\Scripts\python.exe -m pip check
 backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api -v
 ```
 
-The tests cover the homepage, stylesheet, and JSON health response. Run the database tests below after PostgreSQL is ready.
+The three tests cover the homepage, stylesheet, and JSON health response.
 
 ## PostgreSQL in Docker
 
-Run the database commands from the repository root with Docker Compose 2.23.1 or later. Compose starts one PostgreSQL 18.7 container on `127.0.0.1:5432` with a named volume. On an empty volume it creates `dead_air` and its dedicated non-superuser owner, `dead_air_app`. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
+Use Docker Compose 2.23.1 or later. On an empty volume, Compose creates the application database `dead_air` and its dedicated non-superuser owner `dead_air_app`. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
+
+Create a private `.env` from [.env.example](.env.example) on each computer. Git ignores the real `.env`.
+
+| Variable | What to set |
+| --- | --- |
+| `POSTGRES_PASSWORD` | The password for the container’s `postgres` admin account. Set it in `.env` before starting Compose. |
+| `DEAD_AIR_APP_PASSWORD` | A separate password for `dead_air_app`. Set it in `.env` before starting Compose. |
+| `DATABASE_URL` | The application connection string. Export it in the terminal that runs the Python database commands below. |
+
+### Arch Linux
+
+Install Docker Engine and Compose if needed. [Arch Docker package](https://archlinux.org/packages/extra/x86_64/docker/) · [Arch Docker Compose package](https://archlinux.org/packages/extra/x86_64/docker-compose/)
+
+```bash
+sudo pacman -Syu --needed docker docker-compose
+```
+
+Start Docker and check that `sudo docker version` includes a **Server** section.
+
+```bash
+sudo systemctl start docker.service
+sudo docker version
+sudo docker compose version
+bash -c 'umask 077; test -e .env || cp .env.example .env'
+nano .env
+```
+
+Fill in both password entries, save, then start the database.
+
+```bash
+sudo docker compose up --wait db
+sudo docker compose ps db
+```
 
 ### Windows CMD
 
-Install and open Docker Desktop with the WSL 2 backend. In CMD, check that `docker version` shows a server and that `docker compose version` works. [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+Install Docker Desktop with the WSL 2 backend if needed. Open Docker Desktop and wait for the engine to start. [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
 
 ```cmd
 docker version
@@ -57,39 +99,28 @@ if not exist .env copy .env.example .env
 notepad .env
 ```
 
-In the local `.env`, set `POSTGRES_PASSWORD` for the `postgres` admin account and a different `DEAD_AIR_APP_PASSWORD` for `dead_air_app`. Save and close the editor. Git ignores `.env`.
+Fill in both password entries, save, then start the database.
 
 ```cmd
 docker compose up --wait db
-docker compose exec db psql -h 127.0.0.1 -U dead_air_app -d dead_air -W -c "SELECT current_database(), current_user;"
+docker compose ps db
 ```
 
-### Arch Linux demo laptop
+### Connect to the database
 
-Install Docker Engine and Compose, then start the Docker service. Run the install ahead of rehearsal. [Arch Docker package](https://archlinux.org/packages/extra/x86_64/docker/) · [Arch Docker Compose package](https://archlinux.org/packages/extra/x86_64/docker-compose/)
+The container should show **healthy**. If you have `psql` installed on the host, run this and enter the application role password. The result should show `dead_air` and `dead_air_app`.
 
-```bash
-sudo pacman -Syu --needed docker docker-compose
-sudo systemctl enable --now docker.service
-sudo docker version
-sudo docker compose version
-test -f .env || cp .env.example .env
+```text
+psql -h 127.0.0.1 -p 5432 -U dead_air_app -d dead_air -W -c "SELECT current_database(), current_user;"
 ```
 
-In the local `.env`, set `POSTGRES_PASSWORD` for the admin account and a separate `DEAD_AIR_APP_PASSWORD` for the app role.
-
-```bash
-sudo docker compose up --wait db
-psql -h 127.0.0.1 -U dead_air_app -d dead_air -W -c 'SELECT current_database(), current_user;'
-```
-
-At the prompt use the app role password. The result should show `dead_air` and `dead_air_app`.
+To connect with pgAdmin 4 Desktop, register a server with host `127.0.0.1`, port `5432`, maintenance database `dead_air`, username `dead_air_app`, and the password from `DEAD_AIR_APP_PASSWORD`. This uses the existing PostgreSQL container.
 
 ### Existing volumes
 
-PostgreSQL initializes the database, role, and passwords only on an empty volume. If the existing volume already has `dead_air` and `dead_air_app`, put that role's current password in `DEAD_AIR_APP_PASSWORD` and keep using the volume.
+An initialized volume retains its database, users, and stored passwords. When reusing it, keep the current credentials in your local configuration. Editing `.env` does not rotate the stored passwords.
 
-If an older volume was started before the database and role were created, open the admin prompt with `docker compose exec db psql -U postgres -d postgres` (prefix it with `sudo` on Arch). Run the missing setup commands one at a time. Use the app password at the `\password` prompt.
+If an older volume lacks the application role or database, open the admin prompt with `docker compose exec db psql -U postgres -d postgres` (prefix with `sudo` on Arch). Run the commands for the missing items and enter the app password when prompted.
 
 ```sql
 CREATE ROLE dead_air_app LOGIN;
@@ -98,32 +129,48 @@ CREATE DATABASE dead_air OWNER dead_air_app;
 \q
 ```
 
-If the database already exists without the expected owner, run `ALTER DATABASE dead_air OWNER TO dead_air_app;` from the admin prompt. Stop the container with `docker compose stop db` (or `sudo docker compose stop db` on Arch) to retain the volume and its data.
+If `dead_air` already exists with a different owner, run `ALTER DATABASE dead_air OWNER TO dead_air_app;` from the admin prompt. Use `docker compose stop db` (or `sudo docker compose stop db` on Arch) to stop the container and retain the volume.
 
 ## Apply migrations and seed the demo
 
-After starting PostgreSQL and installing application dependencies, set `DATABASE_URL` in the shell that runs the backend commands. Use the form `postgresql://dead_air_app:<url-encoded-password>@127.0.0.1:5432/dead_air`. The Python commands read the shell variable. Use the app role password from `DEAD_AIR_APP_PASSWORD` in the URL. Compose reads both database passwords from the root `.env`.
+With PostgreSQL running, set `DATABASE_URL` in the shell that will run the Python commands. Use `postgresql://dead_air_app:<url-encoded-app-password>@127.0.0.1:5432/dead_air`, substituting the app role password. Putting the URL in `.env` alone does not export it to Python.
 
-In Bash on Arch Linux, enter the URL at the hidden prompt.
+In **Bash**, paste the full URL at the hidden prompt.
 
 ```bash
 read -r -s -p 'DATABASE_URL: ' DATABASE_URL
 printf '\n'
 export DATABASE_URL
+```
+
+In **Fish**, paste the full URL at the hidden prompt.
+
+```fish
+read --silent --prompt-str 'DATABASE_URL: ' --export DATABASE_URL
+```
+
+In **Windows CMD**, paste the URL in a private terminal. CMD displays input.
+
+```cmd
+set /p "DATABASE_URL=Enter DATABASE_URL: "
+```
+
+In the same terminal, run these steps on Arch:
+
+```bash
 backend/.venv-dead-air/bin/python -m backend.db migrate
 backend/.venv-dead-air/bin/python -m backend.db seed
 backend/.venv-dead-air/bin/python -m unittest backend.test_database -v
 ```
 
-On Windows CMD, enter the URL at the prompt in a private terminal. CMD shows the input.
+On Windows CMD:
 
 ```cmd
-set /p "DATABASE_URL=Enter DATABASE_URL: "
 backend\.venv-dead-air\Scripts\python.exe -m backend.db migrate
 backend\.venv-dead-air\Scripts\python.exe -m backend.db seed
 backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_database -v
 ```
 
-The seed prompts for a local demo password of at least 12 characters and creates fictional accounts for the person, specialist, and sponsor, plus a simulated fund. It stores salted password hashes. Rerunning the seed preserves existing accounts and any fund balance. The integration tests run in a temporary schema in the local database and remove it on exit. They leave the demo accounts, bookings, and fund untouched.
+Migrations run in filename order under `backend/migrations/`. A second run applies zero files. Add a new numbered file for future schema changes.
 
-Run migrations from `backend/migrations/` in filename order through the command above. Once a migration has run, add a new numbered file for future schema changes.
+The seed prompts for a demo password of at least 12 characters and creates the fictional person, specialist, and sponsor accounts and a simulated fund. Rerunning it preserves existing accounts and balances. The three integration tests use and remove an isolated schema. They check repeatable setup, the application database identity, and rejection of a duplicate reservation.

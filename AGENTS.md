@@ -7,9 +7,20 @@ Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
 Product copy: Bulgarian. Code, docs and commit messages: English.
 Stack: Python, Flask, Jinja templates, plain CSS, Pydantic, and PostgreSQL.
 
+## Architecture and local ports
+
+- The project moved from a split Next.js frontend and FastAPI API to one Flask process. Flask renders the Bulgarian UI with Jinja and CSS and serves the JSON routes on the same origin. Python is the only application runtime.
+- `127.0.0.1:8000` is the Flask development address. `GET /` serves the status page and `GET /health` returns process health JSON. Both routes work before database setup.
+- `127.0.0.1:5432` forwards to PostgreSQL 18.7 in the Compose service `db`. The `postgres-data` volume keeps database state. The application uses `dead_air` as the dedicated non-superuser role `dead_air_app`.
+- `backend/main.py` defines the Flask routes, `backend/templates/` holds Jinja pages, and `backend/static/` holds CSS. `backend/requirements.txt` pins Flask, Pydantic, and Psycopg.
+- `compose.yaml` defines the database and bootstraps an empty volume. `backend/db.py` handles connections, migrations, and fictional seeding. Keep versioned SQL in `backend/migrations/`. `backend/test_api.py` checks the Flask routes, and `backend/test_database.py` exercises PostgreSQL in a temporary schema.
+- M1 provides the database foundation. Follow `docs/SPEC.md` and `docs/HANDOFF.md` for the next approved milestone and the current verification state.
+
 ## Database and demo environment
 Use PostgreSQL in Docker for persistence from the first database milestone.
-Use Windows CMD on Windows and a shell on Arch Linux. The active development checkout and jury demo run on Arch Linux.
+Compose reads `POSTGRES_PASSWORD` and `DEAD_AIR_APP_PASSWORD` from the local `.env`.
+Set `DATABASE_URL` in the shell for migrations, seeding, and database tests.
+Use Windows CMD on Windows and Bash or Fish on Arch Linux. The active development checkout and jury demo run on Arch Linux.
 Before the demo, document and verify Arch Linux setup in README.md.
 Cover runtime versions, Docker installation and PostgreSQL container startup, a dedicated local database and role,
 environment variables, migrations, demo seeding, starting the Flask app, and the full booking smoke test.
