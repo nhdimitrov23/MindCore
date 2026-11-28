@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from flask import Flask
 from werkzeug.datastructures import MultiDict
+from werkzeug.routing import UUIDConverter
 
 from backend.main import app
 from backend.test_m2 import form_token
@@ -18,9 +19,12 @@ class RequestSecurityTests(unittest.TestCase):
         writes = [route for route in app.url_map.iter_rules() if "POST" in route.methods]
         self.assertGreater(len(writes), 10)
         adapter = app.url_map.bind("localhost")
-        example_arguments = {"contribution_id": "a394312b-120a-4adc-9d55-14cff9c5b8ff"}
+        example_uuid = "a394312b-120a-4adc-9d55-14cff9c5b8ff"
         for route in writes:
-            arguments = {parameter: example_arguments.get(parameter, 1) for parameter in route.arguments}
+            arguments = {
+                parameter: example_uuid if isinstance(converter, UUIDConverter) else 1
+                for parameter, converter in route._converters.items()
+            }
             path = adapter.build(route.endpoint, arguments, method="POST")
             with self.subTest(path=path), patch("backend.db.connect") as connect:
                 response = self.client.post(path)

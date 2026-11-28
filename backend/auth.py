@@ -44,10 +44,27 @@ DELIVERY_LABELS = {"in_person": "Присъствено", "online": "Онлай�
 CityName = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=100, pattern=PROFILE_TEXT_PATTERN)
 ]
+DisplayName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
+]
+VOLUNTEER_AVAILABILITY = {
+    "weekdays": "Делнични дни",
+    "evenings": "Вечери",
+    "weekends": "Почивни дни",
+    "flexible": "Гъвкаво",
+}
+VOLUNTEER_ERRORS = {
+    "full_name": "Въведете име и фамилия до 100 знака.",
+    "expertise": "Въведете област на експертиза до 120 знака.",
+    "background": "Опишете накратко опита си до 300 знака.",
+    "availability": "Изберете кога обикновено сте на разположение.",
+}
 AUTH_LIMITS = {
     "login": (30, 8, timedelta(minutes=5)),
     "signup": (6, 3, timedelta(minutes=15)),
     "settings": (30, 8, timedelta(minutes=5)),
+    "contact": (15, 3, timedelta(hours=1)),
+    "donation": (10, 10, timedelta(minutes=15)),
 }
 
 
@@ -76,6 +93,7 @@ class LoginFields(BaseModel):
 
 class SignupFields(LoginFields):
     password: str = Field(min_length=8)
+    display_name: DisplayName
     age_confirmed: Literal["yes"]
     role: Literal["person", "specialist", "volunteer"] = "person"
     city: CityName = ""
@@ -88,10 +106,20 @@ class SignupFields(LoginFields):
 
 
 class VolunteerFields(BaseModel):
-    university: Annotated[
+    full_name: DisplayName
+    expertise: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120, pattern=PROFILE_TEXT_PATTERN)
     ]
-    study_year: int = Field(ge=1, le=6)
+    background: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=300, pattern=PROFILE_TEXT_PATTERN)
+    ]
+    availability: Literal["weekdays", "evenings", "weekends", "flexible"]
+
+
+def volunteer_form_values(form):
+    return {key: form.get(key, "")[:limit] for key, limit in (
+        ("full_name", 100), ("expertise", 120), ("background", 300), ("availability", 16),
+    )}
 
 
 class SettingsFields(BaseModel):
@@ -119,9 +147,7 @@ class ClosureSettings(SettingsFields):
 
 
 class ProfileFields(BaseModel):
-    display_name: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
-    ]
+    display_name: DisplayName
     city: CityName = ""
 
 
@@ -321,10 +347,21 @@ def render_login(error=None, email="", status=200):
     )
 
 
-def create_account(email, password, role, city="", volunteer=None):
+def insert_volunteer_application(connection, account_id, fields):
+    connection.execute(
+        """
+        INSERT INTO volunteer_applications (account_id, full_name, expertise, background, availability)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (account_id) DO NOTHING
+        """,
+        (account_id, fields.full_name, fields.expertise, fields.background, fields.availability),
+    )
+
+
+def create_account(email, password, display_name, role, city="", volunteer=None):
     enforce_auth_limit("signup", email)
     password_hash = db.hash_password(password)
-    display_name, status = ("Специалист", "pending") if role == "specialist" else ("Участник", "active")
+    status = "pending" if role == "specialist" else "active"
     with db.connect() as connection:
         created = connection.execute(
             """
@@ -341,33 +378,41 @@ def create_account(email, password, role, city="", volunteer=None):
                 (created[0], city),
             )
         if created is not None and volunteer is not None:
-            connection.execute(
-                "INSERT INTO volunteer_applications (account_id, university, study_year) VALUES (%s, %s, %s)",
-                (created[0], volunteer.university, volunteer.study_year),
-            )
+            insert_volunteer_application(connection, created[0], volunteer)
 
 
 @routes.route("/signup", methods=["GET", "POST"])
 def signup():
     if request.method == "GET":
-        role = "volunteer" if request.args.get("role") == "volunteer" else "person"
-        return render_template("signup.html", role=role, city_suggestions=localities.CITY_SUGGESTIONS)
+        return render_template(
+            "signup.html",
+            role=request.args.get("role", "person"),
+            city_suggestions=localities.CITY_SUGGESTIONS,
+            availability_labels=VOLUNTEER_AVAILABILITY,
+            volunteer_values={},
+        )
 
     form = request.form.to_dict()
-    if form.get("role") == "specialist":
+    selected_role = form.get("role")
+    if selected_role == "specialist":
         form.pop("city", None)
+    confirmation_key = "adult_attestation" if selected_role in ("specialist", "volunteer") else "age_confirmed"
+    confirmations = request.form.getlist(confirmation_key)
+    confirmation = confirmations[0] if len(confirmations) == 1 else ""
     try:
-        fields = SignupFields.model_validate(form)
-        volunteer = VolunteerFields.model_validate(form) if fields.role == "volunteer" else None
+        fields = SignupFields.model_validate({**form, "age_confirmed": confirmation})
+        volunteer = None
+        if fields.role == "volunteer":
+            volunteer = VolunteerFields.model_validate({**form, "full_name": fields.display_name})
     except ValidationError as error:
         messages = {
             "age_confirmed": "Сайтът е само за хора на 18 и повече години.",
+            "display_name": "Въведете име до 100 знака.",
             "email": "Въведете валиден имейл.",
             "password": "Паролата трябва да е поне 8 знака.",
             "role": "Изберете тип профил.",
             "city": "Въведете град до 100 знака без контролни символи.",
-            "university": "Въведете университет до 120 знака.",
-            "study_year": "Въведете курс от 1 до 6.",
+            **VOLUNTEER_ERRORS,
         }
         failed = error.errors(include_url=False, include_context=False, include_input=False)
         invalid_fields = {failure["loc"][0] for failure in failed}
@@ -377,18 +422,19 @@ def signup():
             error=first_message,
             email=form.get("email", "")[:254],
             age_confirmed=form.get("age_confirmed") == "yes",
-            role=form.get("role"),
+            role=selected_role,
+            display_name=form.get("display_name", "")[:100],
             city=form.get("city", "")[:100],
             city_invalid="city" in invalid_fields,
-            university=form.get("university", "")[:120],
-            study_year=form.get("study_year", "")[:16],
+            volunteer_values=volunteer_form_values(form),
+            availability_labels=VOLUNTEER_AVAILABILITY,
             city_suggestions=localities.CITY_SUGGESTIONS,
         ), 400
 
     matched_city = localities.find_city(fields.city)
     city = matched_city.name if matched_city else fields.city
     role = "person" if volunteer else fields.role
-    create_account(fields.email, fields.password, role, city, volunteer)
+    create_account(fields.email, fields.password, fields.display_name, role, city, volunteer)
     flash(
         "За нов профил използвайте паролата от регистрацията. "
         "Ако вече имате профил, използвайте досегашната си парола.",
@@ -402,8 +448,9 @@ def get_profile(account_id):
         return cursor.execute(
             """
             SELECT a.email, p.city, p.office_address, p.latitude, p.longitude, p.qualification,
-                   p.delivery, p.office_directions
+                   p.delivery, p.office_directions, v.status AS volunteer_status
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
+            LEFT JOIN volunteer_applications AS v ON v.account_id = a.id AND a.role = 'person'
             WHERE a.id = %s
             """,
             (account_id,),
@@ -528,6 +575,7 @@ def render_account(account, *, profile=None, values=None, errors=None, settings_
         account=account,
         values=editor_values if values is None else values,
         approved_profile={**saved_values, "display_name": account.display_name},
+        volunteer_status=saved_values.get("volunteer_status"),
         review=review,
         delivery_labels=DELIVERY_LABELS,
         email=saved_values.get("email", ""),

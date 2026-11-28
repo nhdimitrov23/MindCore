@@ -1,0 +1,14 @@
+<label for="volunteer-expertise">Област на експертиза</label>
+<input id="volunteer-expertise" name="expertise" maxlength="120" value="{{ volunteer_values.expertise|default('') }}"
+       placeholder="Напр. достъпност или организация" required>
+<label for="volunteer-background">Подходящ опит</label>
+<input id="volunteer-background" name="background" maxlength="300" value="{{ volunteer_values.background|default('') }}"
+       aria-describedby="volunteer-background-hint" required>
+<small id="volunteer-background-hint">Посочете дейности или умения.</small>
+<label for="volunteer-availability">Кога обикновено сте на разположение?</label>
+<select id="volunteer-availability" name="availability" required>
+  <option value="">Изберете</option>
+  {% for value, label in availability_labels.items() %}
+    <option value="{{ value }}"{% if value == volunteer_values.availability|default('') %} selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>

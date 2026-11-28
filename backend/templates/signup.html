@@ -12,9 +12,9 @@
       </header>
       <section id="main-content" tabindex="-1" aria-labelledby="signup-heading">
         <h1 id="signup-heading">Регистрация</h1>
-        <p>Създайте профил, за да резервирате или предлагате свободни часове.</p>
-        {% if error %}<p class="form-error" id="signup-error" role="alert">{{ error }}</p>{% endif %}
-        <form class="form-stack" method="post" novalidate data-pending-message="Създаване на профил…">
+        <p>За демото използвайте измислени данни.</p>
+        {% if error %}<p class="form-error" id="signup-error" role="alert" tabindex="-1" data-form-error>{{ error }}</p>{% endif %}
+        <form class="form-stack signup-form" method="post" novalidate data-pending-message="Създаване на профил…">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <fieldset class="signup-role">
             <legend>Тип профил</legend>
@@ -33,13 +33,13 @@
               </label>
             </div>
           </fieldset>
+          <label for="signup-name">Име и фамилия</label>
+          <input id="signup-name" name="display_name" autocomplete="name" maxlength="100"
+                 value="{{ display_name|default('') }}" required>
           <fieldset class="form-stack" id="volunteer-signup">
             <legend>За кандидатите за доброволци</legend>
             <p>Тези данни се изпращат за преглед. Дотогава можете да ползвате профила като участник.</p>
-            <label for="signup-university">Университет</label>
-            <input id="signup-university" name="university" maxlength="120" value="{{ university|default('') }}">
-            <label for="signup-year">Курс</label>
-            <input id="signup-year" name="study_year" type="number" min="1" max="6" step="1" value="{{ study_year|default('') }}">
+            {% include "volunteer_application_fields.html" %}
           </fieldset>
           <label for="email">Имейл</label>
           <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
@@ -57,11 +57,14 @@
             </datalist>
             <small id="signup-city-hint">Градът настройва картата и подреждането на специалистите по близост.</small>
           </div>
-          <label class="form-check" for="age-confirmed">
+          <label class="form-check signup-age-check" for="age-confirmed">
             <input id="age-confirmed" name="age_confirmed" type="checkbox" value="yes"{% if age_confirmed %} checked{% endif %} required>
             Навършил/а съм 18 години
           </label>
-          <button class="action action-primary" type="submit">Създаване на профил</button>
+          <button class="action action-primary" type="submit" name="adult_attestation" value="yes">
+            <span class="signup-participant-submit">Създаване на профил</span>
+            <span class="signup-adult-submit">Потвърждавам, че съм на 18 или повече години, и се регистрирам</span>
+          </button>
           <span class="form-status" role="status"></span>
         </form>
       </section>

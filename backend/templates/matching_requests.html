@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Частен списък със заявки · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <nav class="workspace-header-actions" aria-label="Частни заявки">
+          {% if kind == 'volunteer' %}<a href="{{ url_for('matching.index') }}">Към вашата заявка</a>{% endif %}
+          <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+        </nav>
+      </header>
+
+      <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="matching-browse-heading">
+        <h1 id="matching-browse-heading">Частен списък със заявки</h1>
+        {% if kind == 'specialist' %}
+          <p>Предложете на участник да разгледа професионалния ви профил и часовете ви.</p>
+        {% else %}
+          <p>Предложете готови насоки за цените, видовете часове или запазването на час през платформата.</p>
+        {% endif %}
+        <p>Заявките показват само избрана тема и случаен номер на участника.</p>
+      </section>
+      {% for message in get_flashed_messages(category_filter=['matching']) %}
+        <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+      {% endfor %}
+
+      <section class="workspace-section workspace-panel" aria-labelledby="matching-list-heading">
+        <h2 id="matching-list-heading">Активни заявки</h2>
+        {% if entries %}
+          <ul class="slot-list">
+            {% for entry in entries %}
+              <li>
+                <div class="slot-content">
+                  <h3 id="request-{{ entry.id }}">{{ topics[entry.topic] }}</h3>
+                  <p>Участник #{{ (entry.id|string)[:8] }}</p>
+                </div>
+                {% if entry.offered %}
+                  <p>Предложението е изпратено.</p>
+                {% else %}
+                  <form method="post" action="{{ url_for('matching.send_offer', request_id=entry.id) }}" aria-describedby="request-{{ entry.id }}" data-pending-message="Изпращане…">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="action action-primary" type="submit">
+                      {{ 'Предложете профила си' if kind == 'specialist' else 'Предложете насоки' }}
+                    </button>
+                    <span class="form-status" role="status"></span>
+                  </form>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">В момента няма активни заявки.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

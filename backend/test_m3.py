@@ -21,7 +21,10 @@ class MilestoneThreeTests(DatabaseTestCase):
             connection.execute("DELETE FROM funding_entries")
             connection.execute("DELETE FROM bookings")
             connection.execute("DELETE FROM slots")
-            connection.execute("UPDATE sponsor_funds SET balance_cents = %s", (db.DEMO_FUND_CENTS,))
+            connection.execute(
+                "UPDATE sponsor_funds SET balance_cents = CASE WHEN sponsor_id IS NULL THEN 0 ELSE %s END",
+                (db.DEMO_FUND_CENTS,),
+            )
             connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, status, password_hash)
@@ -80,7 +83,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         with db.connect() as connection:
             return connection.execute("SELECT id FROM slots WHERE starts_at = %s ORDER BY id DESC LIMIT 1", (start,)).fetchone()[0]
 
-    def reserve(self, client, slot_id, query=""):
+    def reserve(self, client, slot_id, query="", voucher="FIRST-PERSON"):
         response = client.post(
             f"/slots/{slot_id}/reserve{query}",
             data={"csrf_token": form_token(client.get("/slots")), "person_charge_cents": 0},
@@ -89,7 +92,7 @@ class MilestoneThreeTests(DatabaseTestCase):
             return response
         with db.connect() as connection:
             kind = connection.execute("SELECT kind FROM slots WHERE id = %s", (slot_id,)).fetchone()[0]
-        selection = {"voucher": "FIRST-PERSON"} if kind == "sponsored" else {}
+        selection = {"voucher": voucher} if kind in ("sponsored", "specialist_donated") else {}
         review, fields = prepare_checkout(client, response.location, **selection)
         return client.post("/checkout/confirm", data=fields) if fields else review
 
@@ -114,7 +117,7 @@ class MilestoneThreeTests(DatabaseTestCase):
             return connection.execute(
                 """
                 SELECT
-                    (SELECT balance_cents FROM sponsor_funds),
+                    (SELECT sum(balance_cents) FROM sponsor_funds),
                     (SELECT count(*) FROM funding_entries),
                     (SELECT COALESCE(sum(amount_cents), 0) FROM funding_entries),
                     (SELECT count(*) FROM bookings)
@@ -135,9 +138,14 @@ class MilestoneThreeTests(DatabaseTestCase):
 
         person = self.login("person")
         published = {kind: self.publish(specialist, kind, offset) for offset, kind in enumerate(types)}
-        for kind in ("sponsored", "standard", "reduced", "specialist_donated"):
+        for kind in ("sponsored", "standard", "reduced"):
             slot_id = published[kind]
             self.assertEqual(self.reserve(person, slot_id).status_code, 303)
+        donated = published["specialist_donated"]
+        self.assertEqual(person.get(f"/checkout/slots/{donated}").status_code, 404)
+        other = self.login("other-person")
+        self.assertEqual(prepare_checkout(other, f"/checkout/slots/{donated}")[0].status_code, 409)
+        self.assertEqual(self.reserve(other, donated, voucher="FIRST-OTHER").status_code, 303)
 
         with db.connect() as connection:
             bookings = connection.execute(
@@ -147,8 +155,8 @@ class MilestoneThreeTests(DatabaseTestCase):
                 """
             ).fetchall()
         self.assertEqual(bookings, [
-            ("standard", 4100, 4000), ("reduced", 2100, 2000),
-            ("sponsored", 100, 4000), ("specialist_donated", 0, 0),
+            ("standard", 4000, 4000), ("reduced", 2000, 2000),
+            ("sponsored", 100, 4000), ("specialist_donated", 100, 0),
         ])
         self.assertEqual(self.totals(), (36_000, 1, 4000, 4))
         dashboard = person.get("/slots").get_data(as_text=True)
@@ -181,8 +189,8 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertIn(f'data-date="{first_date}" data-openings="2"', picker)
         self.assertIn(f'data-date="{second_date}" data-openings="1"', picker)
         self.assertIn(f'disabled data-date="{empty_date}"', picker)
-        self.assertNotIn(f"/slots/{first_slot}/reserve", picker)
-        self.assertNotIn(f"/slots/{other_day}/reserve", picker)
+        self.assertNotIn(f"/checkout/slots/{first_slot}", picker)
+        self.assertNotIn(f"/checkout/slots/{other_day}", picker)
 
         calendar_url = f"/slots/calendar?month={month}&day={first_date}&kind=standard"
         fragment = participant.get(calendar_url)
@@ -198,9 +206,9 @@ class MilestoneThreeTests(DatabaseTestCase):
         day = participant.get(f"/slots?day={first_date}&kind=standard").get_data(as_text=True)
         self.assertRegex(day, rf'data-date="{first_date}" data-openings="2"[^>]*aria-current="date"')
         self.assertIn(f'disabled data-date="{second_date}"', day)
-        self.assertIn(f"/slots/{first_slot}/reserve", day)
-        self.assertIn(f"/slots/{second_slot}/reserve", day)
-        self.assertNotIn(f"/slots/{other_day}/reserve", day)
+        self.assertIn(f"/checkout/slots/{first_slot}", day)
+        self.assertIn(f"/checkout/slots/{second_slot}", day)
+        self.assertNotIn(f"/checkout/slots/{other_day}", day)
 
         self.assertEqual(self.reserve(participant, second_slot).status_code, 303)
         updated = participant.get(f"/slots?month={month}").get_data(as_text=True)
@@ -218,15 +226,15 @@ class MilestoneThreeTests(DatabaseTestCase):
         person = self.login("person")
         day = self.start.date().isoformat()
         query = urlencode({"day": day, "kind": "sponsored"})
-        reservation = f"/slots/{matching}/reserve?{query}"
+        reservation = f"/checkout/slots/{matching}?{query}"
         dashboard = person.get(f"/slots?{query}")
         self.assertEqual(dashboard.status_code, 200)
         page = dashboard.get_data(as_text=True)
         self.assertIn(f'data-date="{day}"', page)
-        self.assertIn('value="sponsored" selected', page)
-        self.assertIn(f'action="{escape(reservation)}"', page)
-        self.assertNotIn(f'/slots/{next_day}/reserve', page)
-        self.assertNotIn(f'/slots/{other_kind}/reserve', page)
+        self.assertIn('name="kind" value="sponsored"', page)
+        self.assertIn(f'href="{escape(reservation)}"', page)
+        self.assertNotIn(f'/checkout/slots/{next_day}', page)
+        self.assertNotIn(f'/checkout/slots/{other_kind}', page)
 
         booked = self.reserve(person, matching, "?" + query)
         self.assertEqual(booked.status_code, 303)
@@ -236,7 +244,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         result = person.get(f"/slots?{query}").get_data(as_text=True)
         self.assertIn("Няма свободни часове за избраните филтри.", result)
         self.assertIn(f'data-date="{day}"', result)
-        self.assertIn('value="sponsored" selected', result)
+        self.assertIn('name="kind" value="sponsored"', result)
         self.assertEqual(self.totals(), (36_000, 1, 4000, 1))
 
     def test_sponsor_totals_are_scoped_to_the_signed_in_sponsor(self):
@@ -301,7 +309,7 @@ class MilestoneThreeTests(DatabaseTestCase):
 
     def test_sponsored_booking_combines_active_funds_and_records_each_amount(self):
         with db.connect() as connection:
-            connection.execute("UPDATE sponsor_funds SET balance_cents = 1500")
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 1500 WHERE sponsor_id IS NOT NULL")
             for email, amount, status in (
                 ("extra-sponsor@dead-air.example", 2500, "active"),
                 ("disabled-sponsor@dead-air.example", 9000, "disabled"),
@@ -324,7 +332,7 @@ class MilestoneThreeTests(DatabaseTestCase):
             person = self.login("person")
             first_slot = self.publish(specialist, "sponsored")
             page = person.get(f"/slots?day={self.start.date().isoformat()}").get_data(as_text=True)
-            self.assertIn(f"/slots/{first_slot}/reserve", page)
+            self.assertIn(f"/checkout/slots/{first_slot}", page)
             self.assertEqual(self.reserve(person, first_slot).status_code, 303)
             second_slot = self.publish(specialist, "sponsored", offset=1)
             self.assertEqual(self.reserve(person, second_slot).status_code, 409)
@@ -333,7 +341,7 @@ class MilestoneThreeTests(DatabaseTestCase):
                     "SELECT amount_cents FROM funding_entries ORDER BY fund_id"
                 ).fetchall()
                 balances = connection.execute(
-                    "SELECT balance_cents FROM sponsor_funds ORDER BY id"
+                    "SELECT balance_cents FROM sponsor_funds WHERE sponsor_id IS NOT NULL ORDER BY id"
                 ).fetchall()
             self.assertEqual(entries, [(1500,), (2500,)])
             self.assertEqual(balances, [(0,), (0,), (9000,)])
@@ -358,9 +366,10 @@ class MilestoneThreeTests(DatabaseTestCase):
         query = urlencode({"day": day, "time": self.start.strftime("%H:%M")})
         participant = self.login("person")
         page = participant.get(f"/slots?{query}").get_data(as_text=True)
-        self.assertIn(f"/slots/{exact}/reserve", page)
-        self.assertNotIn(f"/slots/{other}/reserve", page)
-        self.assertIn("Намерете и запазете час", page)
+        self.assertIn(f"/checkout/slots/{exact}", page)
+        self.assertNotIn(f"/checkout/slots/{other}", page)
+        self.assertIn("Специалист и формат", page)
+        self.assertNotIn('id="filter-kind"', page)
         with db.connect() as connection:
             first_specialist = connection.execute(
                 "SELECT specialist_id FROM slots WHERE id = %s", (exact,)
@@ -384,10 +393,10 @@ class MilestoneThreeTests(DatabaseTestCase):
             selected = participant.get(f"/slots?{query}&specialist={first_specialist}").get_data(as_text=True)
             self.assertIn(f"/schedule-requests/therapists/{first_specialist}?", selected)
             self.assertIn(f"other_than={first_specialist}", selected)
-            self.assertNotIn(f"/slots/{alternate}/reserve", selected)
+            self.assertNotIn(f"/checkout/slots/{alternate}", selected)
             others = participant.get(f"/slots?{query}&other_than={first_specialist}").get_data(as_text=True)
-            self.assertIn(f"/slots/{alternate}/reserve", others)
-            self.assertNotIn(f"/slots/{exact}/reserve", others)
+            self.assertIn(f"/checkout/slots/{alternate}", others)
+            self.assertNotIn(f"/checkout/slots/{exact}", others)
             foreign_cancel = specialist.post(f"/slots/{alternate}/cancel", data={
                 "csrf_token": form_token(specialist.get("/slots")), "confirmed": "yes",
             })
@@ -437,18 +446,19 @@ class MilestoneThreeTests(DatabaseTestCase):
         specialist = self.login("specialist")
         slots = [self.publish(specialist, "sponsored", offset) for offset in range(2)]
         with db.connect() as connection:
-            connection.execute("UPDATE sponsor_funds SET balance_cents = 4000")
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 4000 WHERE sponsor_id IS NOT NULL")
         attempts = self.race(*slots)
         self.assertEqual(sorted(attempt.status_code for attempt in attempts), [303, 409])
         loser = next(index for index, attempt in enumerate(attempts) if attempt.status_code == 409)
         self.assertIn("Няма достатъчно средства", attempts[loser].get_data(as_text=True))
         self.assertEqual(self.totals(), (0, 1, 4000, 1))
-        person = self.login("person")
+        role, voucher = (("person", "FIRST-PERSON"), ("other-person", "FIRST-OTHER"))[loser]
+        person = self.login(role)
         losing_day = (self.start + timedelta(hours=2 * loser)).date().isoformat()
         dashboard = person.get(f"/slots?day={losing_day}").get_data(as_text=True)
-        self.assertNotIn(f'action="/slots/{slots[loser]}/reserve"', dashboard)
+        self.assertNotIn(f'href="/checkout/slots/{slots[loser]}', dashboard)
         self.assertIn("Няма достатъчно средства във фонда.", dashboard)
-        self.assertEqual(self.reserve(person, slots[loser]).status_code, 409)
+        self.assertEqual(self.reserve(person, slots[loser], voucher=voucher).status_code, 409)
         self.assertEqual(self.totals(), (0, 1, 4000, 1))
 
     def test_failed_ledger_write_rolls_back_the_booking_and_debit(self):

@@ -3,7 +3,7 @@
     <h3>Часове за избраната дата</h3>
     {% for specialist_id, specialist_slots in appointment_groups %}
       <section class="appointment-specialist" aria-labelledby="appointment-specialist-{{ specialist_id }}">
-        <h4 id="appointment-specialist-{{ specialist_id }}">{{ specialist_slots[0].specialist }}</h4>
+        <h4 id="appointment-specialist-{{ specialist_id }}"><a href="{{ url_for('slots.specialist_profile', specialist_id=specialist_id) }}">{{ specialist_slots[0].specialist }}</a></h4>
         {% for format, format_slots in specialist_slots|groupby("delivery") %}
         {% for kind, kind_slots in format_slots|groupby("kind") %}
           <div class="appointment-time-group">
@@ -12,12 +12,8 @@
               {% for slot in kind_slots %}
                 <li>
                   {% if slot.can_reserve %}
-                    <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id, **filter_values) }}" data-pending-message="Резервиране…">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <button class="action action-secondary appointment-time" type="submit"
-                              aria-label="Резервирайте {{ booking_types[kind].label|lower }} час на {{ slot.starts_at|slot_time }} при {{ slot.specialist }} ({{ delivery_labels[format]|lower }}) за {{ kind|slot_total|euro }}">{{ slot.starts_at|slot_clock }}</button>
-                      <span class="form-status" role="status"></span>
-                    </form>
+                    <a href="{{ url_for('checkout.slot_page', slot_id=slot.id, **filter_values) }}" class="action action-secondary appointment-time"
+                              aria-label="Резервирайте {{ booking_types[kind].label|lower }} час на {{ slot.starts_at|slot_time }} при {{ slot.specialist }} ({{ delivery_labels[format]|lower }}) за {{ kind|slot_total|euro }}">{{ slot.starts_at|slot_clock }}</a>
                   {% else %}
                     <button class="action action-secondary appointment-time" type="button" disabled
                             aria-label="{{ slot.starts_at|slot_clock }}, няма достатъчно средства във фонда">{{ slot.starts_at|slot_clock }}</button>

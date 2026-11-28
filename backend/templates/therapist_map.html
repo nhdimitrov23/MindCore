@@ -22,12 +22,17 @@
       </div>
       {% if profile == 'volunteer' %}
         <section class="workspace-section" aria-labelledby="volunteers-heading">
-          <h2 id="volunteers-heading">Одобрени студенти по психология</h2>
-          <p>Студентите трупат опит в информационни инициативи и организация на доброволчески дейности.</p>
+          <h2 id="volunteers-heading">Одобрени доброволци</h2>
+          <p>Доброволците помагат с ориентиране в платформата, достъпност и организация.</p>
           {% if volunteers %}
             <ul class="slot-list">
               {% for volunteer in volunteers %}
-                <li><div><strong>{{ volunteer.display_name }}</strong><p>{{ volunteer.university }} · {{ volunteer.study_year }} курс</p></div></li>
+                <li>
+                  <div>
+                    <strong>{{ volunteer.display_name }}</strong>
+                    {% if volunteer.expertise %}<p>{{ volunteer.expertise }}</p>{% endif %}
+                  </div>
+                </li>
               {% endfor %}
             </ul>
           {% else %}<p class="empty-state">Все още няма публични профили на доброволци.</p>{% endif %}
@@ -74,14 +79,14 @@
         <script type="application/json" id="therapist-map-center">{{ (city.point if city else none)|tojson }}</script>
       </div>
       <section class="workspace-section" aria-labelledby="office-heading">
-        <h2 id="office-heading">Специалисти</h2>
+        <h2 id="office-heading">Одобрени специалисти</h2>
         {% if city %}<p>Първо в {{ city.name }}, след това по приблизителна близост до центъра на града.</p>{% endif %}
         {% if offices %}
           <ul class="slot-list">
             {% for office in offices %}
               <li>
                 <div class="slot-content">
-                  <strong>{{ office.display_name }}</strong>
+                  <strong><a href="{{ url_for('slots.specialist_profile', specialist_id=office.id) }}">{{ office.display_name }}</a></strong>
                   <p>{{ delivery_labels[office.delivery|default('in_person')] }}</p>
                   {% if office.office_address %}
                     <p>{% if office.city %}{{ office.city }}, {% endif %}{{ office.office_address }}</p>

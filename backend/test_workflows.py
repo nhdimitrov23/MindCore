@@ -1,9 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
-from unittest.mock import patch
 
-from backend import db, offer_draw
+from backend import auth, db
 from backend.main import app
 from backend.test_database import DatabaseTestCase
 from backend.test_m2 import form_token, prepare_checkout
@@ -42,13 +41,16 @@ class ReviewAndFundingTests(DatabaseTestCase):
     def test_volunteer_signup_uses_participant_permissions_until_approved(self):
         client = app.test_client()
         password = "fictional-volunteer-password"
-        fields = dict(email="student@dead-air.example", password=password, age_confirmed="yes",
-                      role="volunteer", university="Демо университет", study_year=3)
-        self.assertEqual(self.post(client, "/signup", "/signup", **{**fields, "study_year": 7}).status_code, 400)
+        fields = dict(email="student@dead-air.example", password=password, adult_attestation="yes",
+                      role="volunteer", display_name="Демо Доброволец", expertise="Демо Достъпност",
+                      background="Демо опит с документи", availability="evenings")
+        self.assertEqual(self.post(client, "/signup", "/signup", **{**fields, "availability": "unknown"}).status_code, 400)
         self.assertEqual(self.post(client, "/signup", "/signup", **fields).status_code, 303)
         student = self.login("student", password)
         volunteer_page = student.get("/volunteer").get_data(as_text=True)
         self.assertIn("Очаква преглед", volunteer_page)
+        self.assertNotIn('href="/matching/requests"', volunteer_page)
+        self.assertNotIn('href="/matching/requests"', student.get("/account").get_data(as_text=True))
         self.assertEqual(student.get("/checkout/courses").status_code, 200)
         self.assertEqual(self.post(student, "/volunteer/listing", "/account", listed="yes").status_code, 403)
         self.assertEqual(self.appointment(student).status_code, 403)
@@ -63,15 +65,19 @@ class ReviewAndFundingTests(DatabaseTestCase):
         admin = self.login("admin")
         self.assertEqual(self.post(admin, f"/admin/volunteers/{application[0]}/review", "/admin",
                                    decision="approve").status_code, 303)
+        self.assertIn('href="/matching/requests"', student.get("/volunteer").get_data(as_text=True))
+        self.assertIn('href="/matching/requests"', student.get("/account").get_data(as_text=True))
         directory = "/therapists?profile=volunteer"
-        self.assertNotIn("Демо университет", student.get(directory).get_data(as_text=True))
+        self.assertNotIn("Демо Достъпност", student.get(directory).get_data(as_text=True))
         self.assertEqual(self.post(student, "/volunteer/listing", "/volunteer", listed="yes").status_code, 303)
         page = app.test_client().get(directory).get_data(as_text=True)
-        self.assertIn("Демо университет", page)
+        self.assertIn("Демо Доброволец", page)
+        self.assertIn("Демо Достъпност", page)
+        self.assertNotIn("Демо опит с документи", page)
         self.assertNotIn("student@dead-air.example", page)
         self.assertEqual(self.appointment(student).status_code, 403)
         self.assertEqual(self.post(student, "/volunteer/listing", "/volunteer", listed="no").status_code, 303)
-        self.assertNotIn("Демо университет", student.get(directory).get_data(as_text=True))
+        self.assertNotIn("Демо Достъпност", student.get(directory).get_data(as_text=True))
 
     def test_specialist_profile_review_publishes_only_the_approved_version(self):
         therapist = self.login("pending")
@@ -114,71 +120,105 @@ class ReviewAndFundingTests(DatabaseTestCase):
         self.assertIn(date_marker, participant.get(f"/slots/calendar?day={day}&delivery=online").get_data(as_text=True))
         self.assertNotIn(date_marker, participant.get(f"/slots/calendar?day={day}&delivery=in_person").get_data(as_text=True))
 
-    def test_draw_is_once_per_week_budgeted_and_redeemable_on_an_ordinary_slot_and_course(self):
+    def test_private_support_requests_issue_account_bound_codes_without_overspending(self):
         participants = {handle: self.login(handle) for handle in ("person", "other", "third")}
+        admin = self.login("admin")
         therapist = self.login("specialist")
-        week = offer_draw.current_week()
-        with patch.object(offer_draw, "current_week", return_value=week - timedelta(days=7)):
-            for participant in participants.values():
-                for _ in range(2):
-                    self.assertEqual(self.post(participant, "/checkout/draw", "/account",
-                                               action="join").status_code, 303)
         with db.connect() as connection:
-            connection.execute("UPDATE sponsor_funds SET balance_cents = 6000")
-            self.assertEqual(connection.execute("SELECT count(*) FROM funding_draw_entries").fetchone()[0], 3)
-            self.assertEqual(connection.execute("SELECT count(*) FROM checkout_promotions").fetchone()[0], 0)
-        start = Barrier(2)
-
-        def check(participant):
-            token = form_token(participant.get("/checkout/courses"))
-            start.wait(timeout=10)
-            return participant.post("/checkout/draw", data={"csrf_token": token, "action": "check"}).status_code
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            self.assertEqual(list(pool.map(check, list(participants.values())[:2])), [303, 303])
-        self.assertEqual(self.appointment(therapist).status_code, 303)
-        self.start += timedelta(hours=2)
-        self.assertEqual(self.appointment(therapist).status_code, 303)
-        with db.connect() as connection:
-            awards = connection.execute(
-                """
-                SELECT p.kind, p.code, split_part(a.email, '@', 1), p.draw_budget_cents
-                FROM checkout_promotions AS p JOIN accounts AS a ON a.id = p.person_id ORDER BY p.kind DESC
-                """
-            ).fetchall()
-            slots = connection.execute("SELECT id, specialist_id FROM slots ORDER BY starts_at").fetchall()
-            (slot_id, specialist_id), (second_slot_id, _) = slots
-            sponsor_id = connection.execute("SELECT sponsor_id FROM sponsor_funds").fetchone()[0]
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 6000 WHERE sponsor_id IS NOT NULL")
             course_id = connection.execute(
                 """
                 INSERT INTO session_courses (specialist_id, title, session_count, discount_percent)
-                VALUES (%s, 'Пакет за жребия', 4, 20) RETURNING id
-                """,
-                (specialist_id,),
+                SELECT id, 'Демо пакет', 4, 20 FROM accounts WHERE email = 'specialist@dead-air.example'
+                RETURNING id
+                """
             ).fetchone()[0]
-        self.assertEqual([(kind, cap) for kind, _, _, cap in awards], [("voucher", 4000), ("discount", 2000)])
-        (_, voucher, first, _), (_, discount, second, _) = awards
-        self.assertNotEqual(first, second)
-        checkout_path = f"/checkout/slots/{slot_id}"
-        self.assertEqual(prepare_checkout(participants[second], checkout_path, voucher=voucher)[0].status_code, 409)
-        page, quote = prepare_checkout(participants[first], checkout_path, voucher=voucher)
-        self.assertIn("Плати 1 €", page.get_data(as_text=True))
-        self.assertEqual(participants[first].post("/checkout/confirm", data=quote).status_code, 303)
-        page, quote = prepare_checkout(participants[second], f"/checkout/slots/{second_slot_id}", discount=discount)
-        self.assertIn("Плати 33 €", page.get_data(as_text=True))
-        self.assertEqual(participants[second].post("/checkout/confirm", data=quote).status_code, 303)
-        admin = self.login("admin")
-        self.assertEqual(self.post(admin, f"/admin/sponsors/{sponsor_id}/budget", "/admin",
-                                   direction="subtract", amount="1", reason="Тест").status_code, 409)
-        self.assertEqual(self.post(therapist, f"/slots/{second_slot_id}/cancel", "/slots", confirmed="yes").status_code, 303)
-        page, quote = prepare_checkout(participants[second], f"/checkout/courses/{course_id}", discount=discount)
-        self.assertIn("109 €", page.get_data(as_text=True))
-        self.assertEqual(participants[second].post("/checkout/confirm", data=quote).status_code, 303)
-        dashboard = therapist.get("/slots").get_data(as_text=True)
-        self.assertNotIn("Финансиран", dashboard)
-        self.assertNotIn(voucher, dashboard)
+            other_course_id = connection.execute(
+                """
+                INSERT INTO session_courses (specialist_id, title, session_count, discount_percent)
+                SELECT id, 'Друг пакет', 4, 20 FROM accounts WHERE email = 'specialist@dead-air.example'
+                RETURNING id
+                """
+            ).fetchone()[0]
+        apply = "/checkout/support"
+        courses = "/checkout/courses"
+        self.assertEqual(self.post(therapist, apply, "/account", option="first_session", budget="1").status_code, 403)
+        self.assertEqual(self.post(participants["person"], apply, courses, option="first_session", budget="0").status_code, 400)
+        for handle, option, budget in (("person", "first_session", "1"), ("other", course_id, "108"),
+                                        ("third", course_id, "108")):
+            self.assertEqual(self.post(participants[handle], apply, courses, option=option, budget=budget).status_code, 303)
+        self.assertEqual(self.post(participants["person"], apply, "/account", option="first_session", budget="1").status_code, 409)
+        self.assertEqual(self.post(participants["person"], "/checkout/draw", "/account", action="join").status_code, 404)
         with db.connect() as connection:
-            self.assertEqual(connection.execute("SELECT balance_cents FROM sponsor_funds").fetchone(), (0,))
+            requests = connection.execute(
+                """
+                SELECT r.id, split_part(a.email, '@', 1)
+                FROM participant_support_requests AS r JOIN accounts AS a ON a.id = r.person_id
+                ORDER BY r.submitted_at, r.id
+                """
+            ).fetchall()
+        self.assertEqual([handle for _, handle in requests], ["person", "other", "third"])
+        paths = {handle: f"/admin/checkout/support/{request_id}/review" for request_id, handle in requests}
+        admin_page = admin.get("/admin/checkout").get_data(as_text=True)
+        self.assertLess(admin_page.index(paths["other"]), admin_page.index(paths["third"]))
+        self.assertEqual(self.post(participants["other"], paths["person"], "/account", decision="approve").status_code, 403)
+        self.assertEqual(self.post(admin, paths["person"], "/admin/checkout", decision="approve").status_code, 303)
+        self.assertEqual(self.post(admin, paths["person"], "/admin/checkout", decision="approve").status_code, 409)
+
+        # Two active reviews share the same login cookie so they do not revoke one another.
+        cookie = admin.get_cookie(auth.COOKIE_NAME)
+        if cookie is None:
+            self.fail("An admin session cookie is required.")
+        start = Barrier(2)
+        def approve(handle):
+            reviewer = app.test_client()
+            reviewer.set_cookie(cookie.key, cookie.value)
+            token = form_token(reviewer.get("/admin/checkout"))
+            start.wait(timeout=10)
+            return reviewer.post(paths[handle], data={"csrf_token": token, "decision": "approve"}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = dict(zip(("other", "third"), pool.map(approve, ("other", "third"))))
+        self.assertEqual(sorted(results.values()), [303, 409])
+        approved = next(handle for handle, status in results.items() if status == 303)
+        pending = next(handle for handle, status in results.items() if status == 409)
+        self.assertEqual(self.post(admin, paths[pending], "/admin/checkout", decision="decline").status_code, 303)
+        self.assertIn("Заявката е отказана", participants[pending].get(courses).get_data(as_text=True))
+
+        with db.connect() as connection:
+            offers = dict(connection.execute(
+                """
+                SELECT split_part(a.email, '@', 1), p.code FROM checkout_promotions AS p
+                JOIN accounts AS a ON a.id = p.person_id
+                """
+            ).fetchall())
+            self.assertEqual(set(offers), {"person", approved})
+            self.assertEqual(connection.execute("SELECT sum(balance_cents) FROM sponsor_funds").fetchone(), (6000,))
+        voucher, discount = offers["person"], offers[approved]
+        self.assertEqual(
+            self.post(participants["person"], apply, "/account", option=course_id, budget="108").status_code, 409
+        )
+        self.assertNotIn(voucher, participants[pending].get(courses).get_data(as_text=True))
+        self.assertNotIn(discount, self.login("sponsor").get("/slots").get_data(as_text=True))
+        self.assertEqual(self.appointment(therapist).status_code, 303)
+        with db.connect() as connection:
+            slot_id = connection.execute("SELECT id FROM slots WHERE starts_at = %s", (self.start,)).fetchone()[0]
+
+        checkout_path = f"/checkout/slots/{slot_id}"
+        self.assertEqual(prepare_checkout(participants[approved], checkout_path, voucher=voucher)[0].status_code, 409)
+        page, quote = prepare_checkout(participants["person"], checkout_path, voucher=voucher)
+        self.assertIn("Плати 1 €", page.get_data(as_text=True))
+        self.assertEqual(participants["person"].post("/checkout/confirm", data=quote).status_code, 303)
+        self.assertEqual(
+            self.post(participants["person"], apply, "/account", option=course_id, budget="108").status_code, 303
+        )
+        wrong_course = f"/checkout/courses/{other_course_id}"
+        self.assertEqual(prepare_checkout(participants[approved], wrong_course, discount=discount)[0].status_code, 409)
+        page, quote = prepare_checkout(participants[approved], f"/checkout/courses/{course_id}", discount=discount)
+        self.assertIn("Плати 108 €", page.get_data(as_text=True))
+        self.assertEqual(participants[approved].post("/checkout/confirm", data=quote).status_code, 303)
+        with db.connect() as connection:
+            self.assertEqual(connection.execute("SELECT sum(balance_cents) FROM sponsor_funds").fetchone(), (0,))
             self.assertEqual(connection.execute(
                 "SELECT person_charge_cents, specialist_payment_cents FROM bookings WHERE slot_id = %s", (slot_id,)
             ).fetchone(), (100, 4000))

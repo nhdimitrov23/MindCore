@@ -50,16 +50,20 @@ class AccessHardeningTests(DatabaseTestCase):
 
         race = Barrier(2)
 
+        def reserve_for(account_id, slot_id):
+            with db.connect() as connection:
+                return slots.reserve_in_transaction(connection, account_id, slot_id, slots.BOOKING_TYPES.__getitem__)
+
         def reserve(slot_id):
             race.wait(timeout=5)
-            return slots.reserve_slot(person_id, slot_id)
+            return reserve_for(person_id, slot_id)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(reserve, (first, second), timeout=10))
         self.assertEqual(sum(booking is not None for booking in results), 1)
-        self.assertIsNotNone(slots.reserve_slot(person_id, adjacent))
+        self.assertIsNotNone(reserve_for(person_id, adjacent))
         still_available = first if results[0] is None else second
-        self.assertIsNotNone(slots.reserve_slot(other_person, still_available))
+        self.assertIsNotNone(reserve_for(other_person, still_available))
 
     def test_pending_schedule_conflict_explains_the_existing_request(self):
         with db.connect() as connection:

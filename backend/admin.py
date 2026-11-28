@@ -23,7 +23,7 @@ from pydantic import (
 )
 
 from backend import auth, db, slots
-from backend.funding import MAX_BALANCE_CENTS, AmountFields
+from backend.funding import MAX_BALANCE_CENTS, PARTNERSHIP_INTERESTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
 routes = Blueprint("admin", __name__, url_prefix="/admin")
@@ -111,7 +111,8 @@ def render_dashboard(error=None, status=200):
         ).fetchall()
         volunteers = cursor.execute(
             """
-            SELECT v.id, v.university, v.study_year, v.created_at, a.email, a.display_name
+            SELECT v.id, v.university, v.study_year, v.full_name, v.expertise, v.background, v.availability,
+                   v.created_at, a.email, a.display_name
             FROM volunteer_applications AS v JOIN accounts AS a ON a.id = v.account_id
             WHERE v.status = 'pending' AND a.status = 'active'
             ORDER BY v.created_at, v.id
@@ -140,31 +141,52 @@ def render_dashboard(error=None, status=200):
             LIMIT 20
             """
         ).fetchall()
+        inquiry_rows = cursor.execute(
+            """
+            SELECT id, name, email, organization, interest, created_at
+            FROM partnership_inquiries WHERE handled_at IS NULL
+            ORDER BY created_at, id LIMIT 50
+            """,
+        ).fetchall()
+        held_budget = slots.reserved_draw_budget(connection)
+        common_fund = cursor.execute(
+            """
+            SELECT f.balance_cents,
+                   COALESCE((SELECT sum(c.amount_cents) FROM sponsor_contributions AS c
+                       WHERE c.fund_id = f.id AND c.status = 'credited'), 0) AS received_cents,
+                   COALESCE((SELECT sum(e.amount_cents) FROM funding_entries AS e
+                       JOIN bookings AS b ON b.id = e.booking_id JOIN slots AS s ON s.id = b.slot_id
+                       WHERE e.fund_id = f.id AND s.cancelled_at IS NULL), 0) AS session_cents,
+                   COALESCE((SELECT sum(e.amount_cents) FROM course_funding_entries AS e
+                       WHERE e.fund_id = f.id), 0) AS course_cents
+            FROM sponsor_funds AS f WHERE f.sponsor_id IS NULL
+            """,
+        ).fetchone()
         funding_activity = cursor.execute(
             """
-            SELECT a.display_name AS sponsor, c.status, c.amount_cents,
+            SELECT COALESCE(a.display_name, 'Общ фонд') AS sponsor, c.status, c.amount_cents,
                    COALESCE(c.resolved_at, c.created_at) AS occurred_at
             FROM sponsor_contributions AS c
             JOIN sponsor_funds AS f ON f.id = c.fund_id
-            JOIN accounts AS a ON a.id = f.sponsor_id
+            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
             UNION ALL
-            SELECT a.display_name, movement.status, movement.amount_cents, movement.occurred_at
+            SELECT COALESCE(a.display_name, 'Общ фонд'), movement.status, movement.amount_cents, movement.occurred_at
             FROM funding_entries AS e
             JOIN bookings AS b ON b.id = e.booking_id
             JOIN slots AS s ON s.id = b.slot_id
             JOIN sponsor_funds AS f ON f.id = e.fund_id
-            JOIN accounts AS a ON a.id = f.sponsor_id
+            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
             CROSS JOIN LATERAL (VALUES
                 (b.created_at, 'reserved', -e.amount_cents),
                 (s.cancelled_at, 'refunded', e.amount_cents)
             ) AS movement (occurred_at, status, amount_cents)
             WHERE movement.occurred_at IS NOT NULL
             UNION ALL
-            SELECT a.display_name, 'course', -e.amount_cents, o.created_at
+            SELECT COALESCE(a.display_name, 'Общ фонд'), 'course', -e.amount_cents, o.created_at
             FROM course_funding_entries AS e
             JOIN participant_orders AS o ON o.id = e.order_id
             JOIN sponsor_funds AS f ON f.id = e.fund_id
-            JOIN accounts AS a ON a.id = f.sponsor_id
+            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
             ORDER BY occurred_at DESC, sponsor, status, amount_cents
             LIMIT 20
             """
@@ -178,7 +200,13 @@ def render_dashboard(error=None, status=200):
         sponsors=sponsors,
         adjustments=adjustments,
         funding_activity=funding_activity,
-        active_budget=sum(s["balance_cents"] for s in sponsors if s["status"] == "active"),
+        common_fund=common_fund,
+        partnership_inquiries=inquiry_rows,
+        partnership_interests=PARTNERSHIP_INTERESTS,
+        volunteer_availability=auth.VOLUNTEER_AVAILABILITY,
+        active_budget=common_fund["balance_cents"] + sum(
+            sponsor["balance_cents"] for sponsor in sponsors if sponsor["status"] == "active"
+        ) - held_budget,
         booking_types=BOOKING_TYPES,
         role_labels=ROLE_LABELS,
         delivery_labels=auth.DELIVERY_LABELS,
@@ -202,6 +230,22 @@ def review_decision():
 @routes.get("")
 def dashboard():
     return render_dashboard()
+
+
+@routes.post("/partnerships/<int:inquiry_id>/resolve")
+def resolve_partnership(inquiry_id):
+    inquiry_id = target_id(inquiry_id)
+    with db.connect() as connection:
+        updated = connection.execute(
+            """
+            UPDATE partnership_inquiries SET handled_at = now()
+            WHERE id = %s AND handled_at IS NULL RETURNING id
+            """,
+            (inquiry_id,),
+        ).fetchone()
+    if updated is None:
+        abort(404)
+    return success("Запитването е отбелязано като обработено.")
 
 
 @routes.post("/specialists/<int:account_id>/review")

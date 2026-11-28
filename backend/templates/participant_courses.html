@@ -1,14 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Пакети и кодове · Dead Air{% endblock %}
+{% block title %}Пакети и подкрепа · Dead Air{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='forms.js') }}" defer></script>{% endblock %}
 {% block body %}
 <main class="workspace" data-register="calm">
   <div class="workspace-content">
     <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a><a href="{{ url_for('slots.dashboard') }}">Към часовете</a></header>
     <div id="main-content" class="workspace-intro" tabindex="-1">
-      <h1>Пакети и кодове</h1>
+      <h1>Пакети и подкрепа</h1>
       <p>Демо цени и плащания.</p>
+      <nav class="dashboard-links" aria-label="Възможности за резервация">
+        <a href="{{ url_for('slots.dashboard', kind='standard') }}">Стандартен час · {{ 'standard'|slot_total|euro }}</a>
+        <a href="{{ url_for('slots.dashboard', kind='reduced') }}">Намален час · {{ 'reduced'|slot_total|euro }}</a>
+        <a href="#packages">Пакети от посещения</a>
+        <a href="#support">Заявете подкрепа</a>
+        <a href="#offers">Вашите ваучери и кодове</a>
+      </nav>
     </div>
-    <section class="workspace-section workspace-panel" aria-labelledby="packages-heading">
+    <section id="packages" class="workspace-section workspace-panel" aria-labelledby="packages-heading">
       <h2 id="packages-heading">Пакети от посещения</h2>
       {% if courses %}
         <ul class="slot-list">
@@ -18,7 +26,7 @@
               <div>
                 <strong>{{ course.title }}</strong>
                 <p>{{ course.specialist }} · {{ course.session_count }} стандартни посещения</p>
-                <p>{{ (regular - regular * course.discount_percent // 100 + platform_fee)|euro }} общо за пакета · {{ (regular + platform_fee * course.session_count)|euro }} при отделни резервации</p>
+                <p>{{ (regular - regular * course.discount_percent // 100)|euro }} общо за пакета · {{ regular|euro }} при отделни резервации</p>
               </div>
               <a class="action action-primary" href="{{ url_for('checkout.course_page', course_id=course.id) }}">Изберете пакет</a>
             </li>
@@ -45,8 +53,15 @@
           {% for offer in offers %}
             <li>
               <div>
-                <strong>{{ "Ваучер за първа среща" if offer.kind == "voucher" else ("Отстъпка " ~ offer.discount_percent ~ "% " ~ scopes[offer.scope]) }}</strong>
-                {% if offer.draw_budget_cents and offer.kind == 'discount' %}<p>Максимална отстъпка {{ offer.draw_budget_cents|euro }}</p>{% endif %}
+                {% if offer.kind == "voucher" %}
+                  <strong>Ваучер за първа среща · {{ voucher_fee|euro }} общо</strong>
+                {% elif offer.supported_course %}
+                  <strong>{{ offer.support_budget_cents|euro }} отстъпка за {{ offer.supported_course }}</strong>
+                  {% if not offer.used and not offer.expired %}<p><a href="{{ url_for('checkout.course_page', course_id=offer.supported_course_id) }}">Към пакета</a></p>{% endif %}
+                {% else %}
+                  <strong>Отстъпка {{ offer.discount_percent }}% {{ scopes[offer.scope] }}</strong>
+                  {% if offer.draw_budget_cents %}<p>Максимална отстъпка {{ offer.draw_budget_cents|euro }}</p>{% endif %}
+                {% endif %}
                 <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% elif offer.expired %} · Изтекъл{% endif %}</p>
               </div>
               <code>{{ offer.code }}</code>
@@ -55,22 +70,39 @@
         </ul>
       {% else %}<p class="empty-state">Кодовете, издадени за вашия профил, ще се покажат тук.</p>{% endif %}
     </section>
-    <section id="draw" class="workspace-section workspace-panel" aria-labelledby="draw-heading">
-      <h2 id="draw-heading">Седмичен жребий за подкрепа</h2>
-      <p>Включете се веднъж за седмицата. Според наличния демо фонд жребият избира до един ваучер за първа среща и до един код за {{ draw_percent }}% отстъпка за час или пакет (до {{ draw_limit|euro }}).</p>
-      <p>Седмицата приключва в понеделник в 00:00 UTC. Първата проверка след това тегли резултата. Спечелените кодове са в секцията по-горе и важат 14 дни.</p>
-      {% if joined %}<p role="status">Участвате в текущия жребий.</p>{% endif %}
-      {% if past_entry %}
-        <p>{% if not past_entry.completed_at %}Имате приключила седмица за проверка.
-           {% elif past_entry.won %}Спечелихте код в последния си жребий.
-           {% else %}Нямате спечелен код от последния си жребий.{% endif %}</p>
+    <section id="support" class="workspace-section workspace-panel" aria-labelledby="support-heading">
+      <h2 id="support-heading">Подкрепа според бюджета ви</h2>
+      <p>Можете да заявите ваучер за първа среща с обща цена {{ voucher_fee|euro }} или отстъпка за конкретен пакет, ако цената му надвишава бюджета ви.</p>
+      <p>Администратор преглежда заявките според наличните средства в демо фонда. Само вие и администраторът виждате заявката ви. Посочете само сума, която можете да отделите за избраната среща или за целия пакет.</p>
+      {% if error %}<p class="form-error" role="alert" tabindex="-1" data-confirmation>{{ error }}</p>{% endif %}
+      {% if support_request %}
+        <p role="status">
+          <strong>{{ support_request.course_title or "Първа среща" }}</strong> ·
+          {% if support_request.status == "pending" %}Заявката ви очаква преглед.
+          {% elif support_request.status == "approved" %}Заявката е одобрена. <a href="#offers">Вижте кода си</a>.
+          {% else %}Заявката е отказана.{% endif %}
+        </p>
       {% endif %}
-      {% if not joined or (past_entry and not past_entry.completed_at) %}
-        <form method="post" action="{{ url_for('checkout.draw') }}" class="dashboard-links">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if not joined %}<button class="action action-primary" name="action" value="join">Включете се тази седмица</button>{% endif %}
-          {% if past_entry and not past_entry.completed_at %}<button class="action action-secondary" name="action" value="check">Проверете резултата</button>{% endif %}
-        </form>
+      {% if active_offer %}
+        <p>Вече имате активен код за подкрепа. <a href="#offers">Вижте кода и срока му</a>.</p>
+      {% elif not support_request or support_request.status != "pending" %}
+        {% if first_visit or courses %}
+          <form method="post" action="{{ url_for('checkout.request_support', _anchor='support') }}" class="form-stack">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="support-option">За какво ви е нужна подкрепа</label>
+            <select id="support-option" name="option" required>
+              <option value="">Изберете среща или пакет</option>
+              {% if first_visit %}<option value="first_session"{% if values.get('option') == 'first_session' %} selected{% endif %}>Първа среща · {{ voucher_fee|euro }} с ваучер</option>{% endif %}
+              {% for course in courses %}
+                {% set regular = standard_cents * course.session_count %}
+                <option value="{{ course.id }}"{% if values.get('option') == course.id|string %} selected{% endif %}>{{ course.title }} · {{ course.specialist }} · {{ (regular - regular * course.discount_percent // 100)|euro }} за пакета</option>
+              {% endfor %}
+            </select>
+            <label for="support-budget">Най-много мога да платя (€)</label>
+            <input id="support-budget" name="budget" inputmode="decimal" maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?" value="{{ values.get('budget', '') }}" required>
+            <button class="action action-primary" type="submit">Изпратете заявка</button>
+          </form>
+        {% else %}<p class="empty-state">В момента няма среща или пакет, за които можете да заявите подкрепа.</p>{% endif %}
       {% endif %}
     </section>
   </div>

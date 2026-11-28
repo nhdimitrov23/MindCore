@@ -116,12 +116,14 @@ class CommunityDatabaseTests(DatabaseTestCase):
     def test_simultaneous_applications_preserve_one_application_and_its_review(self):
         first, second = self.login("person"), self.login("person")
         form_fields = {
-            "university": "  Демо университет  ",
-            "study_year": "3",
+            "full_name": "  Демо Кандидат  ",
+            "expertise": "  Достъпност  ",
+            "background": "  Демо опит  ",
+            "availability": "evenings",
             "csrf_token": form_token(first.get("/volunteer")),
         }
         second_fields = {**form_fields, "csrf_token": form_token(second.get("/volunteer"))}
-        self.assertEqual(first.post("/volunteer", data={**form_fields, "study_year": "7"}).status_code, 400)
+        self.assertEqual(first.post("/volunteer", data={**form_fields, "availability": "unknown"}).status_code, 400)
         with ThreadPoolExecutor(max_workers=2) as pool:
             attempts = [
                 pool.submit(client.post, "/volunteer", data=fields)
@@ -130,15 +132,16 @@ class CommunityDatabaseTests(DatabaseTestCase):
             self.assertEqual([attempt.result().status_code for attempt in attempts], [303, 303])
         with db.connect() as connection:
             self.assertEqual(connection.execute(
-                "SELECT university, study_year, status FROM volunteer_applications",
-            ).fetchall(), [("Демо университет", 3, "pending")])
+                "SELECT full_name, expertise, background, availability, status FROM volunteer_applications",
+            ).fetchall(), [("Демо Кандидат", "Достъпност", "Демо опит", "evenings", "pending")])
             connection.execute("UPDATE volunteer_applications SET status = 'approved'")
 
         self.assertEqual(first.post("/volunteer", data={
-            **form_fields, "university": "Друг демо университет",
+            **form_fields, "expertise": "Друга демо дейност",
         }).status_code, 303)
         application = first.get("/volunteer").get_data(as_text=True)
         self.assertIn("Одобрена", application)
-        self.assertIn("Демо университет", application)
-        self.assertNotIn("Друг демо университет", application)
-        self.assertNotIn("Демо университет", self.login("sponsor").get("/volunteer").get_data(as_text=True))
+        self.assertIn("Демо Кандидат", application)
+        self.assertIn("Демо опит", application)
+        self.assertNotIn("Друга демо дейност", application)
+        self.assertNotIn("Демо Кандидат", self.login("sponsor").get("/volunteer").get_data(as_text=True))

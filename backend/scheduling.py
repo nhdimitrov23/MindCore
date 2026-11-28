@@ -81,9 +81,10 @@ def index():
         return redirect(url_for("auth.login"), code=303)
 
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        has_voucher = account.role == "person" and slots.has_first_session_voucher(connection, account.id)
         requests = cursor.execute(
             """
-            SELECT r.id, r.specialist_id, r.preferred_at, s.starts_at AS offered_at, s.delivery,
+            SELECT r.id, r.specialist_id, r.preferred_at, s.id AS offered_slot_id, s.starts_at AS offered_at, s.delivery,
                    CASE WHEN %(role)s = 'specialist' AND s.kind = 'sponsored' THEN 'standard' ELSE s.kind END AS kind,
                    r.preferred_at > now() AS can_compare,
                    person.display_name AS person, therapist.display_name AS therapist,
@@ -96,6 +97,8 @@ def index():
                        WHEN r.status <> 'offered' THEN r.status
                        WHEN s.id IS NULL OR s.cancelled_at IS NOT NULL
                            OR s.starts_at <= now() OR b.id IS NOT NULL THEN 'unavailable'
+                       WHEN %(role)s = 'person' AND NOT %(has_voucher)s
+                           AND s.kind IN ('sponsored', 'specialist_donated') THEN 'unavailable'
                        ELSE 'offered'
                    END AS state
             FROM schedule_requests AS r
@@ -107,15 +110,16 @@ def index():
                OR (%(role)s = 'specialist' AND therapist.id = %(viewer)s AND therapist.status = 'active')
             ORDER BY (r.status = 'pending' AND r.preferred_at > now()) DESC, r.created_at DESC, r.id DESC
             """,
-            {"role": account.role, "viewer": account.id},
+            {"role": account.role, "viewer": account.id, "has_voucher": has_voucher},
         ).fetchall()
         offer_slots = []
         if account.role == "specialist" and any(row["state"] == "pending" for row in requests):
             offer_slots = cursor.execute(
                 """
-                SELECT s.id, CASE WHEN s.kind = 'sponsored' THEN 'standard' ELSE s.kind END AS kind, s.starts_at, s.delivery
+                SELECT s.id, s.kind, s.starts_at, s.delivery
                 FROM slots AS s
                 WHERE s.specialist_id = %s AND s.starts_at > now() AND s.cancelled_at IS NULL
+                  AND s.kind IN ('standard', 'reduced')
                   AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
                 ORDER BY s.starts_at
                 """,
@@ -226,6 +230,7 @@ def respond(request_id):
             slot = connection.execute(
                 """
                 SELECT id FROM slots WHERE id = %s AND specialist_id = %s
+                  AND kind IN ('standard', 'reduced')
                 FOR UPDATE
                 """,
                 (slot_id, account.id),

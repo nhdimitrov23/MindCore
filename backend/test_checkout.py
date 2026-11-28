@@ -1,9 +1,24 @@
 from datetime import UTC, datetime, timedelta
+from unittest import TestCase
 
-from backend import db
+from backend import checkout, db
 from backend.main import app
 from backend.test_database import DatabaseTestCase
 from backend.test_m2 import form_token, prepare_checkout
+
+
+class CheckoutPriceTests(TestCase):
+    def test_ordinary_sessions_and_packages_have_no_checkout_fee(self):
+        for mode, item, total in (
+            ("slot", {"kind": "standard"}, 4_000),
+            ("slot", {"kind": "reduced"}, 2_000),
+            ("course", {"session_count": 4, "discount_percent": 20}, 12_800),
+        ):
+            with self.subTest(mode=mode, item=item):
+                price = checkout.calculate_price(
+                    None, 1, mode, {"specialist_id": 2, **item}, checkout.Selection()
+                )
+                self.assertEqual((price.charge, price.fee), (total, 0))
 
 
 class ParticipantCheckoutTests(DatabaseTestCase):
@@ -12,7 +27,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
             for table in ("course_funding_entries", "participant_orders", "funding_entries", "bookings", "slots",
                           "checkout_promotions", "session_courses"):
                 connection.execute("DELETE FROM " + table)
-            connection.execute("UPDATE sponsor_funds SET balance_cents = 40000")
+            connection.execute("UPDATE sponsor_funds SET balance_cents = CASE WHEN sponsor_id IS NULL THEN 0 ELSE 40000 END")
             for role in ("admin", "other"):
                 connection.execute(
                     """
@@ -63,7 +78,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
 
     def balance(self):
         with db.connect() as connection:
-            return connection.execute("SELECT balance_cents FROM sponsor_funds").fetchone()[0]
+            return connection.execute("SELECT sum(balance_cents) FROM sponsor_funds").fetchone()[0]
 
     def test_first_voucher_requires_checkout_and_is_only_used_on_success(self):
         self.issue("FIRST-DEMO", "voucher")
@@ -73,7 +88,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
             "csrf_token": form_token(self.person.get("/slots")),
         })
         self.assertEqual(response.location, path)
-        self.assertIn("41 €", prepare_checkout(self.person, path)[0].get_data(as_text=True))
+        self.assertIn("40 €", prepare_checkout(self.person, path)[0].get_data(as_text=True))
 
         declined = self.payment(self.checkout(path, voucher="first-demo"), "declined")
         self.assertEqual(declined.status_code, 303)
@@ -126,12 +141,32 @@ class ParticipantCheckoutTests(DatabaseTestCase):
         with db.connect() as connection:
             self.assertEqual(
                 connection.execute("SELECT person_charge_cents, specialist_payment_cents FROM bookings").fetchone(),
-                (3100, 4000),
+                (3000, 4000),
             )
             self.assertEqual(
                 connection.execute("SELECT platform_fee_cents FROM participant_orders WHERE status = 'credited'").fetchone(),
-                (100,),
+                (0,),
             )
+
+    def test_an_existing_draw_discount_keeps_its_limit(self):
+        with db.connect() as connection:
+            connection.execute("INSERT INTO funding_draws (week_start, completed_at) VALUES ('2020-01-06', now())")
+            connection.execute(
+                """
+                INSERT INTO checkout_promotions (
+                    code, person_id, kind, scope, discount_percent, payer, active_until, draw_week, draw_budget_cents
+                )
+                SELECT 'DRAW-OLD', id, 'discount', 'session', 25, 'sponsor', now() + interval '1 day',
+                       '2020-01-06', 600
+                FROM accounts WHERE email = 'person@dead-air.example'
+                """
+            )
+        self.assertIn("DRAW-OLD", self.person.get("/checkout/courses").get_data(as_text=True))
+        path = f"/checkout/slots/{self.publish_slot()}"
+        review, fields = prepare_checkout(self.person, path, discount="DRAW-OLD")
+        self.assertIn("Плати 34 €", review.get_data(as_text=True))
+        self.assertEqual(self.payment(fields).status_code, 303)
+        self.assertEqual(self.balance(), 39400)
 
     def test_course_uses_better_discount_and_credits_return_on_cancellation(self):
         published = self.admin.post("/admin/checkout/courses", data={
@@ -145,7 +180,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
         self.issue("COURSE-30", scope="course", discount_percent=30)
         course = f"/checkout/courses/{course_id}"
         lower = prepare_checkout(self.person, course, discount="COURSE-10")[0]
-        self.assertIn("129 €", lower.get_data(as_text=True))
+        self.assertIn("128 €", lower.get_data(as_text=True))
         self.assertIn("Кодът остава наличен", lower.get_data(as_text=True))
 
         quote = self.checkout(course, discount="COURSE-30")
@@ -154,8 +189,8 @@ class ParticipantCheckoutTests(DatabaseTestCase):
         self.assertEqual(self.payment(quote).location, order.location)
         self.assertEqual(self.balance(), 38400)
         receipt = self.person.get(order.location).get_data(as_text=True)
-        self.assertIn("113 €", receipt)
-        self.assertIn("Такса на платформата", receipt)
+        self.assertIn("112 €", receipt)
+        self.assertNotIn("Такса на платформата", receipt)
         self.assertIn("Оставащи посещения 4", self.person.get("/checkout/courses").get_data(as_text=True))
 
         slot_id = self.publish_slot()

@@ -1,3 +1,13 @@
+## Current product revision
+
+- The BURZUM homepage highlights lower-cost routes and faster access to available slots. The guide, specialist directory and public profiles explain how to choose a specialist.
+- Participants can request private affordability support for a first session or a course. The team approves requests against an available simulated pool. Standard and reduced sessions are €40 and €20. The first-session voucher is the only reason for the €1 fee, including when a session is donated.
+- Participants can post a private, structured topic under a random request number, review offers, and accept or decline them. Approved volunteer applicants can offer practical guidance. Booking chat stores messages for the two people on a reservation and refreshes on request.
+- Public donation and partnership pages share a common funding ledger and an admin-only inquiry inbox. Online processing remains simulated. In hosted mode the public donation page directs donors to the partnership form.
+- Run `python -m backend.db migrate` before using the revised app. Pending migrations preserve booking records and grandfather existing issued codes. Follow the [README](../README.md) for setup and the sponsored booking walkthrough.
+
+## Earlier handoff
+
 ## Where we are
 
 M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose on Linux and Docker Desktop on macOS and Windows. It documents restoring a private `.env`, adds fictional settings to the environment template, and explains how to check the PostgreSQL login, apply migrations, seed, and start Flask on a receiving computer.

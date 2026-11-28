@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Контакт и партньорства · Dead Air{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('public_funding.donate') }}">Общ фонд</a>
+      </header>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>Свържете се с BURZUM</h1>
+        <p>Искате да подкрепите фонда или да работите с нас? Оставете контакт, за да може екипът на Dead Air да ви отговори.</p>
+      </div>
+      <section class="workspace-section workspace-panel" aria-labelledby="contact-heading">
+        <h2 id="contact-heading">Запитване до екипа</h2>
+        {% for message in get_flashed_messages(category_filter=["contact_success"]) %}
+          <p class="confirmation" role="status">{{ message }}</p>
+        {% endfor %}
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="contact-name">Име</label>
+          <input id="contact-name" name="name" value="{{ values.get('name', '') }}" maxlength="100" autocomplete="name" required>
+          <label for="contact-email">Имейл за отговор</label>
+          <input id="contact-email" name="email" type="email" value="{{ values.get('email', '') }}" maxlength="254" autocomplete="email" required>
+          <label for="contact-organization">Организация (по избор)</label>
+          <input id="contact-organization" name="organization" value="{{ values.get('organization', '') }}" maxlength="100" autocomplete="organization">
+          <label for="contact-interest">Причина за контакт</label>
+          <select id="contact-interest" name="interest" required>
+            <option value="">Изберете</option>
+            {% for code, label in interests.items() %}
+              <option value="{{ code }}"{% if values.get('interest') == code %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button class="action action-primary" type="submit">Запишете запитването</button>
+        </form>
+      </section>
+    </div>
+  </main>
+{% endblock %}

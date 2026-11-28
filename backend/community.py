@@ -1,4 +1,4 @@
-"""Private booking conversations and psychology student volunteer applications."""
+"""Private booking conversations and volunteer applications."""
 
 from typing import Annotated, Literal
 
@@ -121,12 +121,15 @@ def chat(booking_id):
     ), 400 if error else 200
 
 
-def render_volunteer(account, eligible, error=None, university="", study_year=""):
+def render_volunteer(account, eligible, error=None, values=None):
     application = None
     if eligible:
         with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
             application = cursor.execute(
-                "SELECT university, study_year, status, listed FROM volunteer_applications WHERE account_id = %s",
+                """
+                SELECT full_name, expertise, background, availability, university, study_year, status, listed
+                FROM volunteer_applications WHERE account_id = %s
+                """,
                 (account.id,),
             ).fetchone()
     return render_template(
@@ -135,8 +138,8 @@ def render_volunteer(account, eligible, error=None, university="", study_year=""
         eligible=eligible,
         application=application,
         error=error,
-        university=university,
-        study_year=study_year,
+        volunteer_values=values or {},
+        availability_labels=auth.VOLUNTEER_AVAILABILITY,
     ), 400 if error else 200
 
 
@@ -151,14 +154,12 @@ def volunteer():
         abort(401, "Влезте в профила си, за да кандидатствате.")
     if not eligible:
         abort(403, "Кандидатстването е достъпно с активен профил на участник.")
-    university, study_year = request.form.get("university", ""), request.form.get("study_year", "")
+    form = request.form.to_dict()
     try:
-        fields = auth.VolunteerFields(university=university, study_year=study_year)
-    except ValidationError:
-        return render_volunteer(
-            account, eligible, "Въведете университет и курс от 1 до 6.",
-            university=university[:120], study_year=study_year[:16],
-        )
+        fields = auth.VolunteerFields.model_validate(form)
+    except ValidationError as error:
+        first_field = error.errors(include_url=False, include_context=False, include_input=False)[0]["loc"][0]
+        return render_volunteer(account, eligible, auth.VOLUNTEER_ERRORS[first_field], auth.volunteer_form_values(form))
 
     with db.connect() as connection:
         owner = connection.execute(
@@ -167,14 +168,7 @@ def volunteer():
         ).fetchone()
         if owner is None:
             abort(403, "Кандидатстването е достъпно с активен профил на участник.")
-        connection.execute(
-            """
-            INSERT INTO volunteer_applications (account_id, university, study_year)
-            VALUES (%s, %s, %s)
-            ON CONFLICT (account_id) DO NOTHING
-            """,
-            (account.id, fields.university, fields.study_year),
-        )
+        auth.insert_volunteer_application(connection, account.id, fields)
     return redirect(url_for("community.volunteer", _anchor="application-heading"), code=303)
 
 

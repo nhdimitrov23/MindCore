@@ -39,7 +39,12 @@
             </details>
           {% endif %}
         {% else %}
-          <p><a href="{{ url_for('community.volunteer') }}">Доброволчество и статус на кандидатурата</a></p>
+          <div class="dashboard-links">
+            <a href="{{ url_for('community.volunteer') }}">{{ 'Профил на доброволец' if volunteer_status == 'approved' else 'Доброволчество и статус на кандидатурата' }}</a>
+            {% if volunteer_status == 'approved' and account.status == 'active' %}
+              <a href="{{ url_for('matching.browse') }}">Доброволческо табло</a>
+            {% endif %}
+          </div>
         {% endif %}
         {% for message in get_flashed_messages(category_filter=["profile_success"]) %}
           <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>

@@ -60,7 +60,7 @@
                     {% endif %}
                     {% if account.role == 'person' %}
                       {% if item.state == 'offered' %}
-                        <p><a class="action action-primary" href="{{ url_for('slots.dashboard', specialist=item.specialist_id, _anchor='available-heading', **item.offer_filters) }}">Към резервацията</a></p>
+                        <p><a class="action action-primary" href="{{ url_for('checkout.slot_page', slot_id=item.offered_slot_id, specialist=item.specialist_id, **item.offer_filters) }}">Към резервацията</a></p>
                       {% endif %}
                       {% if item.can_compare and item.state != 'booked' %}
                         <p><a href="{{ url_for('slots.dashboard', other_than=item.specialist_id, _anchor='available-heading', **item.preferred_filters) }}">Проверете други специалисти</a></p>

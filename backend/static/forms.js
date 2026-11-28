@@ -27,15 +27,18 @@ window.addEventListener("pageshow", () => {
 
 document.querySelector("[data-form-error], [data-confirmation]")?.focus();
 
-const volunteerRole = document.querySelector("#role-volunteer");
-if (volunteerRole) {
-  const fields = document.querySelector("#volunteer-signup");
-  const showVolunteerFields = () => {
-    fields.hidden = !volunteerRole.checked;
-    fields.disabled = !volunteerRole.checked;
+const volunteerSignup = document.querySelector("#volunteer-signup");
+if (volunteerSignup) {
+  const form = volunteerSignup.form;
+  const volunteerRole = form.querySelector("#role-volunteer");
+  const participantRole = form.querySelector("#role-person");
+  const ageConfirmation = form.querySelector("#age-confirmed");
+  const syncSignupFields = () => {
+    volunteerSignup.disabled = !volunteerRole.checked;
+    ageConfirmation.disabled = !participantRole.checked;
   };
-  volunteerRole.form.addEventListener("change", showVolunteerFields);
-  showVolunteerFields();
+  form.addEventListener("change", syncSignupFields);
+  syncSignupFields();
 }
 
 const startDate = document.querySelector("#starts_at");

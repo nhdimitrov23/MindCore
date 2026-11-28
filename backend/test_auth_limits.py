@@ -36,7 +36,7 @@ class AuthLimitTests(DatabaseTestCase):
             return client.post(
                 "/signup", data={
                     "csrf_token": token, "email": f"signup-{index}@dead-air.example",
-                    "password": "fixture-password", "age_confirmed": "yes",
+                    "password": "fixture-password", "age_confirmed": "yes", "display_name": "Демо Участник",
                 },
                 environ_overrides={"REMOTE_ADDR": "192.0.2.12"},
             )
@@ -69,7 +69,7 @@ class AuthLimitErrorTests(unittest.TestCase):
         ):
             response = client.post("/signup", data={
                 "csrf_token": token, "email": "new@dead-air.example",
-                "password": "fixture-password", "age_confirmed": "yes",
+                "password": "fixture-password", "age_confirmed": "yes", "display_name": "Демо Участник",
             })
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("fixture detail", response.get_data(as_text=True))

@@ -1,4 +1,4 @@
-# AGENTS.md — Dead Air (Liberhack)
+# AGENTS.md — Dead Air
 
 ## Project
 Dead Air helps adults find and book affordable appointments with specialists whose profiles an administrator has approved.
@@ -24,12 +24,13 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 
 ## Current workflows
 
-- The homepage links to sign-in, registration, the specialist map, session types, and volunteering. Adults can register as participants, specialists, or volunteer applicants. Applicants have participant access and can opt into the separate volunteer directory after approval. Email ownership remains unverified.
-- Specialists submit their name, qualifications, meeting formats and public office details for administrator review. Approved details drive the directory and available publication formats. Online-only profiles carry no office details. Specialists see the review status on Profile and Hours.
-- Participants browse a UTC month calendar and select a day to see available appointments. The month arrows update just the calendar and keep the selected date and filters in place. Both the directory and availability support online and in-person filters. Booking chat is limited to the participant and specialist on that booking.
-- Participants can enter a weekly draw, redeem a first-session voucher or discount code, and buy specialist-specific packages. The first results check after the UTC week ends runs the draw against the available simulated sponsor budget. The €1 platform fee applies once per paid participant checkout. A first-session voucher leaves €1 due. Donated appointments and redeemed package credits have no charge.
-- Specialists can see who booked and when and cancel upcoming slots. Cancellation keeps the booking record, restores any reserved sponsor funds, and releases an applied offer or prepaid credit where applicable. Sponsors can add simulated contributions and view their own balance, contribution history, and aggregate funding activity.
-- Admins review specialist and volunteer applications, view upcoming appointments, create sponsor accounts, and record budget adjustments. They can also issue account-specific vouchers and discount codes and publish specialist packages. Removing an account revokes access and keeps linked booking and funding records.
+- BURZUM’s homepage highlights first-session vouchers, course discounts, pooled contributions and volunteering. The separate guide explains booking and eligibility. Participants can browse the public directory of approved specialists. Only opted-in approved volunteers appear in the separate volunteer directory.
+- Signup saves the chosen name and keeps the site adults-only. Participants use the age checkbox. Specialists and volunteers confirm adulthood when submitting the form. Existing accounts with role labels can edit their display name. Email ownership remains unverified.
+- Pending specialists can complete their profile and check review status. Approved specialists can publish hours in their approved formats, see bookings, cancel and respond to requests. Profile changes stay private until approved.
+- Participants choose a UTC date, specialist and format. They can request another time or compare alternatives. Standard is €40 and reduced €20. A first-session voucher leaves a €1 commitment fee and unlocks donated inventory. Packages, credits and other discounted checkouts carry no extra fee. Chat stores messages and is limited to the two parties on a booking.
+- Private support requests record the amount someone can afford for a first visit or a particular course. Admin approval issues an account-bound code backed by available simulated funds. Existing offers remain valid until their normal expiry. Cancellation restores booked support or package credit where applicable.
+- Participants can privately share a predefined topic with approved providers under a random request number and accept or decline offers. Specialists can offer a next step toward a booking. Approved volunteers can offer guidance for finding resources and using Dead Air. Keep free-form health details out of this workflow.
+- Public contributions go to one common fund, alongside existing sponsor balances. Admins view balances and funding activity, manage sponsor accounts and review partnership inquiries. Hosted contributions direct visitors to the partnership form until a real payment provider is integrated. Removing an account revokes access and keeps linked booking and funding records.
 
 ## Security baseline
 

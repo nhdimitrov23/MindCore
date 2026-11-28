@@ -63,7 +63,7 @@ class MilestoneTwoTests(unittest.TestCase):
         mismatch = ("B" if csrf.startswith("A") else "A") + csrf[1:]
         forms = (
             ("/slots", "specialist", "backend.slots.create_slot"),
-            ("/slots/1/reserve", "person", "backend.slots.reserve_slot"),
+            ("/slots/1/reserve", "person", "backend.slots.reserve_in_transaction"),
             ("/logout", "person", "backend.auth.revoke_session"),
         )
         for path, role, function in forms:
@@ -120,31 +120,15 @@ class MilestoneTwoTests(unittest.TestCase):
             self.assertNotIn("Часът е публикуван.", self.client.get("/slots").get_data(as_text=True))
         self.assertEqual(publish.call_args.args[0], 2)
 
-    def test_reservation_only_uses_the_signed_in_person_and_rejects_a_repeat(self):
+    def test_legacy_reservation_form_opens_checkout_without_booking(self):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
-            patch("backend.auth.get_profile", return_value={}),
-            patch("backend.slots.get_person_slots", return_value=([], [], {})),
-            patch("backend.slots.get_therapists", return_value=[]),
-            patch("backend.slots.reserve_slot", side_effect=[4, None, 4, None]) as reserve,
+            patch("backend.slots.reserve_in_transaction") as reserve,
         ):
-            dashboard = self.client.get("/slots")
-            self.assertIn("Няма свободни часове през този месец.", dashboard.get_data(as_text=True))
-            token = form_token(dashboard)
-            data = {"csrf_token": token, "person_id": "999"}
-            self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)
-            self.assertIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
-            rejected = self.client.post("/slots/1/reserve", data=data)
-            self.assertEqual(rejected.status_code, 409)
-            self.assertNotIn("Резервацията е потвърдена.", rejected.get_data(as_text=True))
-            self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
-            self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)
-            failed_retry = self.client.post("/slots/1/reserve", data=data)
-            self.assertEqual(failed_retry.status_code, 409)
-            self.assertNotIn("Резервацията е потвърдена.", failed_retry.get_data(as_text=True))
-            self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
-        self.assertEqual([call.args for call in reserve.call_args_list], [(3, 1)] * 4)
-        self.assertTrue(all(call.kwargs == {"donated_only": True} for call in reserve.call_args_list))
+            token = form_token(self.client.get("/login"))
+            response = self.client.post("/slots/1/reserve?kind=standard", data={"csrf_token": token, "person_id": "999"})
+            self.assertEqual((response.status_code, response.location), (303, "/checkout/slots/1?kind=standard"))
+            reserve.assert_not_called()
 
     def test_participant_filters_reject_invalid_input_before_querying_slots(self):
         with (

@@ -14,7 +14,7 @@
         <div><dt>Номер</dt><dd>{{ order.id }}</dd></div>
         {% if order.status == "credited" and order.platform_fee_cents %}
           <div><dt>{{ "Пакет" if order.course_id else "Среща" }}</dt><dd>{{ (order.charge_cents - order.platform_fee_cents)|euro }}</dd></div>
-          <div><dt>Такса на платформата</dt><dd>{{ order.platform_fee_cents|euro }}</dd></div>
+          <div><dt>{{ "Такса за резервация с ваучер" if order.promotion_kind == "voucher" else "Такса на платформата" }}</dt><dd>{{ order.platform_fee_cents|euro }}</dd></div>
         {% endif %}
         <div><dt>Общо демо плащане</dt><dd>{{ (order.charge_cents if order.status == "credited" else 0)|euro }}</dd></div>
         {% if order.status == "credited" and order.course_id %}

@@ -21,7 +21,8 @@ class AccountTests(unittest.TestCase):
                 "csrf_token": form_token(self.client.get("/signup")),
                 "email": "therapist@dead-air.example",
                 "password": "fictional-demo-password",
-                "age_confirmed": "yes",
+                "adult_attestation": "yes",
+                "display_name": "  Демо Специалист  ",
                 "role": "specialist",
                 "city": "София",
             })
@@ -32,7 +33,37 @@ class AccountTests(unittest.TestCase):
         ))
         parameters = connection.execute.call_args.args[1]
         self.assertEqual(parameters[::2], ("therapist@dead-air.example", "specialist", "pending"))
-        self.assertEqual(parameters[1], "Специалист")
+        self.assertEqual(parameters[1], "Демо Специалист")
+
+    def test_signup_requires_the_attestation_for_the_selected_role(self):
+        token = form_token(self.client.get("/signup"))
+        fields = {"csrf_token": token, "display_name": "Демо Име", "email": "person@dead-air.example",
+                  "password": "fictional-demo-password", "expertise": "Организация",
+                  "background": "Демо опит", "availability": "weekdays"}
+        with patch("backend.auth.db.connect") as connect:
+            for role, wrong_attestation in (("person", "adult_attestation"), ("specialist", "age_confirmed"),
+                                             ("volunteer", "age_confirmed")):
+                with self.subTest(role=role):
+                    response = self.client.post("/signup", data={**fields, "role": role, wrong_attestation: "yes"})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn("Сайтът е само за хора на 18 и повече години.", response.get_data(as_text=True))
+            connect.assert_not_called()
+
+    def test_volunteer_signup_requires_expertise_and_stores_a_private_application(self):
+        fields = {"csrf_token": form_token(self.client.get("/signup")), "role": "volunteer",
+                  "display_name": "  Демо Доброволец  ", "email": "volunteer@dead-air.example",
+                  "password": "fictional-demo-password", "adult_attestation": "yes",
+                  "background": "  Демо опит  ", "availability": "weekends"}
+        with patch("backend.auth.db.connect") as connect:
+            invalid = self.client.post("/signup", data=fields)
+            self.assertEqual(invalid.status_code, 400)
+            self.assertIn("Демо опит", invalid.get_data(as_text=True))
+            connect.assert_not_called()
+            connection = connect.return_value.__enter__.return_value
+            connection.execute.return_value.fetchone.return_value = (1,)
+            registered = self.client.post("/signup", data={**fields, "expertise": "  Достъпност  "})
+        self.assertEqual((registered.status_code, registered.location), (303, "/login"))
+        self.assertEqual(connection.execute.call_args.args[1], (1, "Демо Доброволец", "Достъпност", "Демо опит", "weekends"))
 
     def test_pending_specialist_lands_on_hours_and_can_open_the_profile_tab(self):
         account = auth.Account(2, "Специалист", "specialist", "pending")

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from werkzeug.exceptions import HTTPException, SecurityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from backend import admin, auth, checkout, community, db, funding, scheduling, slots
+from backend import admin, auth, checkout, community, db, funding, matching, scheduling, slots
 
 
 class HealthResponse(BaseModel):
@@ -88,6 +88,8 @@ app.register_blueprint(checkout.routes)
 app.register_blueprint(admin.routes)
 app.register_blueprint(community.routes)
 app.register_blueprint(scheduling.routes)
+app.register_blueprint(matching.routes)
+app.register_blueprint(funding.public_routes)
 app.add_template_global(auth.csrf_token)
 
 

@@ -57,10 +57,10 @@
           <nav class="dashboard-links" aria-label="Управление на профила">
             {% if account.role == "person" %}<a href="{{ url_for('auth.account') }}">Профил</a>{% endif %}
             <a href="{{ url_for('community.chat_list') }}">Съобщения</a>
+            <a href="{{ url_for('matching.index') }}">Анонимни заявки</a>
             <a href="{{ url_for('scheduling.index') }}">Заявки за час</a>
             {% if account.role == "person" %}
-              <a href="#available-heading">Запазете час</a>
-              <a href="{{ url_for('slots.therapist_map') }}">Карта</a>
+              <a href="{{ url_for('slots.therapist_map') }}">Каталог</a>
               <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
               <a href="{{ url_for('community.volunteer') }}">Доброволчество</a>
             {% endif %}
@@ -82,14 +82,9 @@
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
         <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}{{ 'Sponsor dashboard' if english else 'Табло на спонсора' }}{% endif %}</h1>
-        <p>{{ account.display_name }}</p>
         {% if account.role == "person" %}
-          <p class="dashboard-links">
-            <a class="action action-primary" href="#available-heading">Намерете и запазете час</a>
-            <a href="#reservations-heading">Моите резервации</a>
-          </p>
+          <p>Плащанията се симулират при потвърждение в Dead Air. Не се обработват реални пари или карти.</p>
         {% endif %}
-        <p>{{ "All amounts and payments are simulated." if english else "Сумите са примерни. През платформата не се извършват плащания." }}</p>
       </div>
       {% if request.method == "GET" %}
         {% for message in get_flashed_messages(category_filter=["success"]) %}
@@ -115,6 +110,7 @@
                     <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ booking_types[kind].label }}</option>
                   {% endfor %}
                 </select>
+                <p>Дарените часове са достъпни за участници с одобрен ваучер за първа среща.</p>
                 {% if approved_delivery == 'both' %}
                   <label for="slot-delivery">Формат</label>
                   <select id="slot-delivery" name="delivery" required>
@@ -141,26 +137,26 @@
               </form>
             {% endif %}
           </section>
-          <section class="workspace-section workspace-panel" aria-labelledby="booked-heading">
-            <h2 id="booked-heading">Предстоящи резервации</h2>
-            {{ therapist_slot_list(slots|selectattr("booking_id")|list, "Все още нямате предстоящи резервации.", booking_types, delivery_labels) }}
-          </section>
-        </div>
-        <div class="dashboard-grid workspace-section">
-          <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
-            <h2 id="published-heading">Свободни и отменени часове</h2>
-            {{ therapist_slot_list(slots|rejectattr("booking_id")|list, "Все още няма публикувани бъдещи часове.", booking_types, delivery_labels) }}
-          </section>
+          {% if account.status == "active" %}
+            <section class="workspace-section workspace-panel" aria-labelledby="booked-heading">
+              <h2 id="booked-heading">Предстоящи резервации</h2>
+              {{ therapist_slot_list(slots|selectattr("booking_id")|list, "Все още нямате предстоящи резервации.", booking_types, delivery_labels) }}
+            </section>
+            <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
+              <h2 id="published-heading">Свободни и отменени часове</h2>
+              {{ therapist_slot_list(slots|rejectattr("booking_id")|list, "Все още няма публикувани бъдещи часове.", booking_types, delivery_labels) }}
+            </section>
+          {% endif %}
         </div>
 
       {% elif account.role == "person" %}
         <div class="dashboard-grid">
           <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
             <h2 id="available-heading" tabindex="-1">Свободни часове</h2>
-            <p><a href="{{ url_for('checkout.courses') }}">Пакети, ваучери и кодове</a></p>
+            <p><a href="{{ url_for('checkout.courses', _anchor='support') }}">Кандидатствайте за ваучер или отстъпка за пакет</a></p>
             {% include "appointment_calendar.html" %}
             <details class="appointment-filters"{% if date_filters %} open{% endif %}>
-              <summary>Филтри</summary>
+              <summary>Специалист и формат</summary>
               <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='appointment-date-picker') }}" aria-label="Филтри за свободните часове">
                 <input type="hidden" name="month" value="{{ calendar.value }}">
                 {% if filter_values.day %}<input type="hidden" name="day" value="{{ filter_values.day }}">{% endif %}
@@ -181,21 +177,11 @@
                     <option value="{{ format }}"{% if filter_values.delivery == format %} selected{% endif %}>{{ delivery_labels[format] }}</option>
                   {% endfor %}
                 </select>
-                <div class="field-grid">
-                  <div>
-                    <label for="filter-time">Начален час (UTC)</label>
-                    <input id="filter-time" type="time" name="time" value="{{ filter_values.get('time', '') }}">
-                  </div>
-                  <div>
-                    <label for="filter-kind">Вид на часа</label>
-                    <select id="filter-kind" name="kind">
-                      <option value="">Всички видове</option>
-                      {% for kind, rates in booking_types.items() %}
-                        <option value="{{ kind }}"{% if filter_values.get('kind') == kind %} selected{% endif %}>{{ rates.label }}</option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                </div>
+                {% if filter_values.time %}
+                  <label for="filter-time">Търсен начален час (UTC)</label>
+                  <input id="filter-time" type="time" name="time" value="{{ filter_values.time }}">
+                {% endif %}
+                {% if filter_values.kind %}<input type="hidden" name="kind" value="{{ filter_values.kind }}">{% endif %}
                 <div class="filter-actions">
                   <button class="action action-secondary" type="submit">Приложете филтрите</button>
                   {% if date_filters %}

@@ -9,10 +9,11 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 from psycopg.rows import dict_row
 from pydantic import UUID4, BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
-from backend import auth, db, offer_draw, slots
+from backend import auth, db, slots, support
 
 routes = Blueprint("checkout", __name__)
-PLATFORM_FEE = slots.PLATFORM_FEE_CENTS
+VOUCHER_FEE = slots.PLATFORM_FEE_CENTS
+VOUCHER_ONLY_KINDS = ("sponsored", "specialist_donated")
 Code = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9][A-Z0-9-]{3,31}$")]
 PositiveId = Annotated[int, Field(ge=1, le=2**63 - 1)]
 
@@ -89,7 +90,7 @@ class Price:
     base: int
     subtotal: int
     payout: int
-    fee: int = PLATFORM_FEE
+    fee: int = 0
     sponsor: int = 0
     promotion_id: int | None = None
     sessions: int | None = None
@@ -138,7 +139,7 @@ def target(cursor, mode, item_id):
                    p.city, p.office_address, p.office_directions
             FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
             LEFT JOIN account_profiles AS p ON p.account_id = a.id
-            WHERE s.id = %s AND s.kind <> 'specialist_donated'
+            WHERE s.id = %s
               AND a.role = 'specialist' AND a.status = 'active'
               AND s.cancelled_at IS NULL AND s.starts_at > clock_timestamp()
               AND NOT EXISTS (SELECT 1 FROM bookings WHERE slot_id = s.id)
@@ -160,7 +161,7 @@ def target(cursor, mode, item_id):
     return item
 
 
-def promotion(cursor, person_id, code, kind, scope, specialist_id):
+def promotion(cursor, person_id, code, kind, scope, specialist_id, course_id=None):
     offer = cursor.execute(
         """
         SELECT p.* FROM checkout_promotions AS p
@@ -168,11 +169,15 @@ def promotion(cursor, person_id, code, kind, scope, specialist_id):
           AND p.active_until > clock_timestamp() AND p.scope IN (%s, 'both')
           AND (p.specialist_id IS NULL OR p.specialist_id = %s)
           AND NOT EXISTS (
+              SELECT 1 FROM participant_support_requests AS r WHERE r.promotion_id = p.id
+                AND r.course_id IS NOT NULL AND r.course_id IS DISTINCT FROM %s::bigint
+          )
+          AND NOT EXISTS (
               SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                 AND o.status = 'credited' AND o.released_at IS NULL
           )
         """,
-        (code, person_id, kind, scope, specialist_id),
+        (code, person_id, kind, scope, specialist_id, course_id),
     ).fetchone()
     if offer is None:
         raise CheckoutUnavailable("Този код не е валиден за профила, часа или пакета.")
@@ -185,12 +190,12 @@ def calculate_price(cursor, person_id, mode, item, selection):
         if selection.credit_id or selection.voucher:
             raise CheckoutUnavailable("За пакет можете да използвате само код за отстъпка.")
         count = item["session_count"]
-        base = slots.BOOKING_TYPES["standard"].person_cents * count
-        subtotal = payout = base - base * item["discount_percent"] // 100
+        base, payout = support.course_prices(item)
+        subtotal = payout
     else:
         count = None
         rates = slots.BOOKING_TYPES[item["kind"]]
-        base = subtotal = 0 if item["kind"] == "sponsored" else rates.person_cents
+        base = subtotal = 0 if item["kind"] in VOUCHER_ONLY_KINDS else rates.person_cents
         payout = rates.specialist_cents
         if selection.credit_id:
             available = credits(cursor, person_id, specialist_id) if item["kind"] == "standard" else []
@@ -198,28 +203,24 @@ def calculate_price(cursor, person_id, mode, item, selection):
             if credit is None:
                 raise CheckoutUnavailable("Този пакет няма свободни посещения за избрания час.")
             payout = (credit["specialist_cents"] - credit["paid_to_specialist"]) // credit["remaining"]
-            return Price(base, 0, payout, fee=0, credit_id=str(credit["id"]))
+            return Price(base, 0, payout, credit_id=str(credit["id"]))
         if selection.voucher:
             offer = promotion(cursor, person_id, selection.voucher, "voucher", "session", specialist_id)
-            earlier = cursor.execute(
-                """
-                SELECT 1 FROM bookings AS b JOIN slots AS s ON s.id = b.slot_id
-                WHERE b.person_id = %s AND s.cancelled_at IS NULL LIMIT 1
-                """,
-                (person_id,),
-            ).fetchone()
-            if earlier:
+            if not support.can_book_first_session(cursor, person_id):
                 raise CheckoutUnavailable("Ваучерът е само за първа резервация в Dead Air.")
-            return Price(base, 0, payout, sponsor=payout, promotion_id=offer["id"])
-        if item["kind"] == "sponsored":
-            raise CheckoutUnavailable("За този финансиран час е необходим ваучер за първа среща.")
+            return Price(base, 0, payout, fee=VOUCHER_FEE, sponsor=payout, promotion_id=offer["id"])
+        if item["kind"] in VOUCHER_ONLY_KINDS:
+            raise CheckoutUnavailable("За този час е необходим ваучер за първа среща.")
 
     if not selection.discount:
         return Price(base, subtotal, payout, sessions=count)
     scope = "course" if count else "session"
-    offer = promotion(cursor, person_id, selection.discount, "discount", scope, specialist_id)
+    course_id = item["id"] if mode == "course" else None
+    offer = promotion(cursor, person_id, selection.discount, "discount", scope, specialist_id, course_id)
     draw_limit = offer["draw_budget_cents"]
-    if draw_limit is not None:
+    if offer["support_budget_cents"] is not None:
+        offered = max(0, subtotal - offer["support_budget_cents"])
+    elif draw_limit is not None:
         discount = min(draw_limit, subtotal * offer["discount_percent"] // 100)
         offered = subtotal - discount
     else:
@@ -236,62 +237,94 @@ def signer():
     return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="participant-checkout-v2")
 
 
-@routes.get("/checkout/courses")
-def courses():
-    person = auth.require_role("person")
-    week = offer_draw.current_week()
+def render_courses(person, error=None, status=200, values=None):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         items = available_courses(cursor)
         balances = credits(cursor, person.id)
         offers = cursor.execute(
             """
             SELECT p.code, p.kind, p.scope, p.discount_percent, p.active_until, p.draw_budget_cents,
+                   p.support_budget_cents, c.title AS supported_course, c.id AS supported_course_id,
                    p.active_until <= clock_timestamp() AS expired,
                    EXISTS (
                        SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                          AND o.status = 'credited' AND o.released_at IS NULL
                    ) AS used
-            FROM checkout_promotions AS p WHERE p.person_id = %s ORDER BY p.id DESC
+            FROM checkout_promotions AS p
+            LEFT JOIN participant_support_requests AS r ON r.promotion_id = p.id
+            LEFT JOIN session_courses AS c ON c.id = r.course_id
+            WHERE p.person_id = %s ORDER BY p.id DESC
             """,
             (person.id,),
         ).fetchall()
-        entries = cursor.execute(
+        support_request = cursor.execute(
             """
-            SELECT d.week_start, d.completed_at, p.kind AS won
-            FROM funding_draw_entries AS e JOIN funding_draws AS d ON d.week_start = e.week_start
-            LEFT JOIN checkout_promotions AS p ON p.draw_week = d.week_start AND p.person_id = e.person_id
-            WHERE e.person_id = %s ORDER BY d.week_start DESC LIMIT 2
+            SELECT r.status, c.title AS course_title
+            FROM participant_support_requests AS r LEFT JOIN session_courses AS c ON c.id = r.course_id
+            WHERE r.person_id = %s ORDER BY r.id DESC LIMIT 1
             """,
             (person.id,),
-        ).fetchall()
+        ).fetchone()
+        first_visit = support.can_book_first_session(cursor, person.id) and not slots.has_first_session_voucher(
+            connection, person.id
+        )
+        active_offer = support.has_active_offer(connection, person.id)
     return render_template(
         "participant_courses.html", courses=items, credits=balances, offers=offers,
-        standard_cents=slots.BOOKING_TYPES["standard"].person_cents, platform_fee=PLATFORM_FEE,
-        joined=any(entry["week_start"] == week for entry in entries),
-        past_entry=next((entry for entry in entries if entry["week_start"] < week), None),
-        draw_percent=offer_draw.DISCOUNT_PERCENT, draw_limit=offer_draw.DISCOUNT_MAX_CENTS,
-    )
+        standard_cents=slots.BOOKING_TYPES["standard"].person_cents, voucher_fee=VOUCHER_FEE,
+        support_request=support_request, first_visit=first_visit, active_offer=active_offer,
+        error=error, values=values or {},
+    ), status
 
 
-@routes.post("/checkout/draw")
-def draw():
+@routes.get("/checkout/courses")
+def courses():
+    return render_courses(auth.require_role("person"))
+
+
+@routes.post("/checkout/support")
+def request_support():
     person = auth.require_role("person")
-    action = request.form.get("action")
-    if action not in ("join", "check"):
-        abort(400, "Изберете действие за жребия.")
-    week = offer_draw.current_week()
-    with db.connect() as connection:
-        offer_draw.resolve_draws(connection, week)
-        if action == "join":
-            active = connection.execute(
-                "SELECT id FROM accounts WHERE id = %s AND role = 'person' AND status = 'active' FOR SHARE",
-                (person.id,),
-            ).fetchone()
-            if not active:
+    values = request.form.to_dict()
+    try:
+        fields = support.RequestFields.model_validate(values)
+    except ValidationError:
+        return render_courses(person, "Изберете помощ и въведете бюджет в евро с до два знака след запетаята.", 400, values)
+    try:
+        with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+            if not support.lock_participant(connection, person.id):
                 abort(403)
-            if not offer_draw.enter_week(connection, person.id, week):
-                abort(409, "Седмицата приключи. Презаредете страницата и се включете за следващия жребий.")
-    return redirect(url_for(".courses", _anchor="draw"), code=303)
+            if support.has_active_offer(connection, person.id):
+                raise CheckoutUnavailable("Вече имате активен код за подкрепа.")
+            course_id = None if fields.option == "first_session" else fields.option
+            if course_id is None:
+                if slots.has_first_session_voucher(connection, person.id):
+                    raise CheckoutUnavailable("Вече имате валиден ваучер за първа среща.")
+                if not support.can_book_first_session(cursor, person.id):
+                    raise CheckoutUnavailable("Ваучерът е само за първа резервация в Dead Air.")
+                if fields.budget_cents < VOUCHER_FEE:
+                    raise ValueError("С ваучер за първа среща ще дължите 1 €.")
+                if fields.budget_cents >= slots.BOOKING_TYPES["standard"].person_cents:
+                    raise ValueError("Посоченият бюджет покрива цената на стандартна среща.")
+            else:
+                course = target(cursor, "course", course_id)
+                if fields.budget_cents >= support.course_prices(course)[1]:
+                    raise ValueError("Посоченият бюджет покрива цената на избрания пакет.")
+            row = cursor.execute(
+                """
+                INSERT INTO participant_support_requests (person_id, course_id, budget_cents)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (person_id) WHERE status = 'pending' DO NOTHING RETURNING id
+                """,
+                (person.id, course_id, fields.budget_cents),
+            ).fetchone()
+            if row is None:
+                raise CheckoutUnavailable("Вече имате заявка за подкрепа, която очаква преглед.")
+    except CheckoutUnavailable as failure:
+        return render_courses(person, str(failure), 409, values)
+    except ValueError as failure:
+        return render_courses(person, str(failure), 400, values)
+    return redirect(url_for(".courses", _anchor="support"), code=303)
 
 
 def open_checkout(mode, item_id):
@@ -309,6 +342,8 @@ def open_checkout(mode, item_id):
             item = target(cursor, mode, item_id)
         except CheckoutUnavailable as failure:
             abort(409, str(failure))
+        if mode == "slot" and item["kind"] == "specialist_donated" and not slots.has_first_session_voucher(connection, person.id):
+            abort(404)
         available = credits(cursor, person.id, item["specialist_id"]) if (
             mode == "slot" and item["kind"] == "standard"
         ) else []
@@ -330,10 +365,11 @@ def open_checkout(mode, item_id):
         "participant_checkout.html", mode=mode, item=item, price=price, quote=quote,
         credits=available, values=values, filters=filters, error=error,
         regular_cents=(
-            (0 if item["kind"] == "sponsored" else slots.BOOKING_TYPES[item["kind"]].person_cents)
+            (0 if item["kind"] in VOUCHER_ONLY_KINDS else slots.BOOKING_TYPES[item["kind"]].person_cents)
             if mode == "slot" else slots.BOOKING_TYPES["standard"].person_cents * item["session_count"]
         ),
-        platform_fee=PLATFORM_FEE, delivery_labels=auth.DELIVERY_LABELS,
+        requires_voucher=mode == "slot" and item["kind"] in VOUCHER_ONLY_KINDS,
+        voucher_fee=VOUCHER_FEE, delivery_labels=auth.DELIVERY_LABELS,
     ), status
 
 
@@ -361,12 +397,7 @@ def confirm():
     order_id = UUID(quote["order"])
     mode, item_id = quote["mode"], quote["item"]
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        connection.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (person.id,))
-        active = connection.execute(
-            "SELECT id FROM accounts WHERE id = %s AND role = 'person' AND status = 'active' FOR SHARE",
-            (person.id,),
-        ).fetchone()
-        if not active:
+        if not support.lock_participant(connection, person.id):
             abort(403)
         existing = connection.execute(
             "SELECT id FROM participant_orders WHERE id = %s AND person_id = %s", (order_id, person.id)
@@ -423,9 +454,10 @@ def receipt(order_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         order = cursor.execute(
             """
-            SELECT o.*, c.title, s.starts_at, a.display_name AS specialist
+            SELECT o.*, c.title, s.starts_at, a.display_name AS specialist, p.kind AS promotion_kind
             FROM participant_orders AS o LEFT JOIN slots AS s ON s.id = o.slot_id
             LEFT JOIN session_courses AS c ON c.id = o.course_id
+            LEFT JOIN checkout_promotions AS p ON p.id = o.promotion_id
             JOIN accounts AS a ON a.id = COALESCE(s.specialist_id, c.specialist_id)
             WHERE o.id = %s AND o.person_id = %s
             """,
@@ -449,8 +481,25 @@ def render_admin_offers(error=None, status=200):
             """
         ).fetchall()
         course_list = available_courses(cursor)
+        support_queue = cursor.execute(
+            """
+            SELECT r.id, r.budget_cents, r.submitted_at, a.email, c.title AS course_title,
+                   c.session_count, c.discount_percent
+            FROM participant_support_requests AS r JOIN accounts AS a ON a.id = r.person_id
+            LEFT JOIN session_courses AS c ON c.id = r.course_id
+            WHERE r.status = 'pending' AND a.role = 'person' AND a.status = 'active'
+            ORDER BY r.submitted_at, r.id
+            """
+        ).fetchall()
+        available_budget = support.available_budget(connection)
+        for item in support_queue:
+            item["required_cents"] = (
+                max(0, support.course_prices(item)[1] - item["budget_cents"])
+                if item["course_title"] else slots.BOOKING_TYPES["standard"].specialist_cents
+            )
     return render_template(
         "checkout_admin.html", specialists=specialists, offers=offers, courses=course_list, error=error,
+        support_queue=support_queue, available_budget=available_budget,
     ), status
 
 
@@ -458,6 +507,62 @@ def render_admin_offers(error=None, status=200):
 def admin_offers():
     auth.require_role("admin")
     return render_admin_offers()
+
+
+@routes.post("/admin/checkout/support/<int:request_id>/review")
+def review_support(request_id):
+    admin = auth.require_role("admin")
+    try:
+        fields = support.ReviewFields.model_validate(request.form.to_dict())
+    except ValidationError:
+        abort(400, "Изберете решение за заявката.")
+    if not 1 <= request_id <= 2**63 - 1:
+        abort(404)
+
+    with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        requester = connection.execute(
+            "SELECT person_id FROM participant_support_requests WHERE id = %s", (request_id,)
+        ).fetchone()
+        if requester is None:
+            abort(404)
+        person_id = requester[0]
+        if not support.lock_participant(connection, person_id):
+            abort(409, "Профилът на участника вече е неактивен.")
+        pending = cursor.execute(
+            "SELECT * FROM participant_support_requests WHERE id = %s AND status = 'pending' FOR UPDATE",
+            (request_id,),
+        ).fetchone()
+        if pending is None:
+            abort(409, "Заявката вече е разгледана.")
+
+        promotion_id = None
+        if fields.decision == "approve":
+            try:
+                if support.has_active_offer(connection, person_id):
+                    raise CheckoutUnavailable("Участникът вече има активен код за подкрепа.")
+                course = None
+                if pending["course_id"] is not None:
+                    course = target(cursor, "course", pending["course_id"])
+                    if pending["budget_cents"] >= support.course_prices(course)[1]:
+                        raise CheckoutUnavailable("Посоченият бюджет покрива текущата цена на пакета.")
+                elif slots.has_first_session_voucher(connection, person_id):
+                    raise CheckoutUnavailable("Участникът вече има валиден ваучер за първа среща.")
+                elif not support.can_book_first_session(cursor, person_id):
+                    raise CheckoutUnavailable("Участникът вече има резервация.")
+                promotion_id = support.issue(cursor, person_id, course, pending["budget_cents"])
+            except CheckoutUnavailable as failure:
+                abort(409, str(failure))
+            except slots.InsufficientFunds:
+                abort(409, "Свободните средства във фонда не стигат. Заявката остава за преглед.")
+        cursor.execute(
+            """
+            UPDATE participant_support_requests
+            SET status = %s, reviewed_at = clock_timestamp(), reviewed_by = %s, promotion_id = %s
+            WHERE id = %s
+            """,
+            ("approved" if promotion_id else "declined", admin.id, promotion_id, request_id),
+        )
+    return redirect(url_for(".admin_offers", _anchor="support-queue"), code=303)
 
 
 @routes.post("/admin/checkout/promotions")

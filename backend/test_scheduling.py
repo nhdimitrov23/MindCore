@@ -6,7 +6,7 @@ from unittest.mock import patch
 from backend import auth, db
 from backend.main import app
 from backend.test_database import DatabaseTestCase
-from backend.test_m2 import form_token
+from backend.test_m2 import form_token, prepare_checkout
 
 
 class SchedulingAccessTests(TestCase):
@@ -50,7 +50,7 @@ class SchedulingDatabaseTests(DatabaseTestCase):
             slot_id = connection.execute(
                 """
                 INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
-                VALUES (%s, %s, %s, 'specialist_donated') RETURNING id
+                VALUES (%s, %s, %s, 'standard') RETURNING id
                 """,
                 (specialist_id, start, start + timedelta(hours=1)),
             ).fetchone()[0]
@@ -94,7 +94,10 @@ class SchedulingDatabaseTests(DatabaseTestCase):
 
         offer = person.get(requests).get_data(as_text=True)
         self.assertIn("Към резервацията", offer)
-        reservation = person.post(f"/slots/{slot_id}/reserve", data=fields)
+        checkout_path = f"/checkout/slots/{slot_id}"
+        self.assertIn(checkout_path, offer)
+        _, checkout_fields = prepare_checkout(person, checkout_path)
+        reservation = person.post("/checkout/confirm", data=checkout_fields)
         self.assertEqual(reservation.status_code, 303)
         self.assertIn("Резервиран", person.get(requests).get_data(as_text=True))
 

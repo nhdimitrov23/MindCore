@@ -1,15 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Ваучери, кодове и пакети · Dead Air{% endblock %}
+{% block title %}Подкрепа, кодове и пакети · Dead Air{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='forms.js') }}" defer></script>{% endblock %}
 {% block body %}
 <main class="workspace" data-register="calm">
   <div class="workspace-content">
     <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a><a href="{{ url_for('admin.dashboard') }}">Към администрацията</a></header>
     <div id="main-content" class="workspace-intro" tabindex="-1">
-      <h1>Ваучери, кодове и пакети</h1>
+      <h1>Подкрепа, кодове и пакети</h1>
       <p>Демо управление на предложенията за участници.</p>
     </div>
     {% if error %}<p class="form-error" role="alert" data-confirmation tabindex="-1">{{ error }}</p>{% endif %}
+    <section id="support-queue" class="workspace-section workspace-panel" aria-labelledby="support-queue-heading">
+      <h2 id="support-queue-heading">Заявки за подкрепа</h2>
+      <p>Свободни средства в демо фонда <strong>{{ available_budget|euro }}</strong></p>
+      {% if support_queue %}
+        <ul class="slot-list">
+          {% for item in support_queue %}
+            <li>
+              <div>
+                <strong>{{ item.course_title or "Ваучер за първа среща" }}</strong>
+                <p>{{ item.email }} · Подадена на {{ item.submitted_at|slot_time }}</p>
+                <p>Бюджет на участника {{ item.budget_cents|euro }} · Необходима подкрепа {{ item.required_cents|euro }}</p>
+              </div>
+              <form method="post" action="{{ url_for('checkout.review_support', request_id=item.id) }}" class="dashboard-links">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if item.required_cents <= available_budget %}
+                  <button class="action action-primary" type="submit" name="decision" value="approve">Одобрете и издайте код</button>
+                {% else %}
+                  <span>Недостатъчно средства</span>
+                {% endif %}
+                <button class="action action-secondary" type="submit" name="decision" value="decline">Откажете</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="empty-state">Няма чакащи заявки.</p>{% endif %}
+    </section>
     <div class="funding-grid">
       <section class="workspace-panel" aria-labelledby="promo-heading">
         <h2 id="promo-heading">Издайте ваучер или код</h2>
@@ -73,7 +99,7 @@
       {% if offers %}
         <ul class="slot-list">
           {% for offer in offers %}
-            <li><span><code>{{ offer.code }}</code> · {{ offer.email }}</span><span>{{ "Ваучер" if offer.kind == "voucher" else (offer.discount_percent ~ "% отстъпка") }} · {{ offer.active_until|slot_time }}</span></li>
+            <li><span><code>{{ offer.code }}</code> · {{ offer.email }}</span><span>{% if offer.kind == "voucher" %}Ваучер{% elif offer.support_budget_cents %}{{ offer.support_budget_cents|euro }} отстъпка{% else %}{{ offer.discount_percent }}% отстъпка{% endif %} · {{ offer.active_until|slot_time }}</span></li>
           {% endfor %}
         </ul>
       {% else %}<p class="empty-state">Няма издадени кодове.</p>{% endif %}

@@ -6,7 +6,8 @@
       <nav class="home-nav" aria-label="Основна навигация">
         <a href="{{ url_for('how_it_works') }}">Как работи</a>
         <a href="{{ url_for('slots.therapist_map') }}">Карта на специалистите</a>
-        <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
+        <a href="{{ url_for('public_funding.donate') }}">Дарете</a>
+        <a href="{{ url_for('public_funding.contact') }}">Партньорства</a>
         <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>
         {% if account and account.role in ('person', 'specialist') %}
           <a class="home-profile-link" href="{{ url_for('auth.account') }}">Моят профил</a>
@@ -15,8 +16,8 @@
     </header>
     <main id="main-content" tabindex="-1">
       <section class="home-hero home-content" aria-labelledby="hero-title">
-        <h1 id="hero-title">Психологическа подкрепа започва с един час.</h1>
-        <p class="home-intro">Намерете свободен час със специалист, сравнете възможностите и резервирайте, когато сте готови.</p>
+        <h1 id="hero-title">По-достъпна психологическа подкрепа. Намерете свободен час по-бързо.</h1>
+        <p class="home-intro">Сравнете свободни часове и цени на едно място. Ако цената ви спира, кандидатствайте за финансирана първа среща или отстъпка за няколко посещения.</p>
         <div class="home-actions">
           {% if account %}
             <a class="action home-action" href="{{ url_for('slots.dashboard') }}">Към моето табло</a>
@@ -30,29 +31,30 @@
         <div class="home-content">
           <h2 id="about-title">За нас</h2>
           <div>
-            <p>Dead Air е проект на екип от LiberHack. Създадохме го, за да улесним намирането и резервирането на час за психологическа подкрепа.</p>
-            <p>Събираме свободните часове и условията за резервация на едно място, за да можете да изберете час според графика и бюджета си.</p>
+            <p>Ние сме BURZUM, екипът зад Dead Air. Създадохме платформата за хора, за които чакането и цената са пречка да потърсят психологическа подкрепа.</p>
+            <p>Работим с идеята специалисти, доброволци, дарители и компании да споделят усилието. Така подкрепата може да започне с първа среща и да продължи с няколко посещения.</p>
           </div>
         </div>
       </section>
-      <section class="home-steps" id="how-it-works" aria-labelledby="how-title">
+      <section class="home-steps" id="support" aria-labelledby="support-title">
         <div class="home-content">
-          <h2 id="how-title">Как работи</h2>
-          <ol class="home-steps-list" role="list">
+          <h2 id="support-title">Какво правим различно</h2>
+          <ul class="home-steps-list" role="list">
             <li>
-              <h3>Намерете час</h3>
-              <p>Разгледайте свободните часове на специалистите и ги филтрирайте по дата и вид.</p>
+              <h3>Първа среща с ваучер</h3>
+              <p>При одобрен ваучер първият час е покрит, а вие поемате ангажимент от 1 €.</p>
             </li>
             <li>
-              <h3>Проверете условията</h3>
-              <p>Вижте предложената цена и какво покрива фондът при финансиран час.</p>
+              <h3>Отстъпка за курс</h3>
+              <p>Общият фонд може да покрие част от цената на пакет с няколко срещи.</p>
             </li>
             <li>
-              <h3>Резервирайте</h3>
-              <p>След потвърждение ще намерите часа във „Вашите резервации“.</p>
+              <h3>Подкрепа от общността</h3>
+              <p>Специалисти могат да даряват часове, хора и фирми могат да внасят средства, а одобрени доброволци помагат с ориентиране.</p>
             </li>
-          </ol>
-          <a class="home-details-link" href="{{ url_for('how_it_works') }}">Повече за часовете и финансирането</a>
+          </ul>
+          <p>Посочените цени и плащания са примерни.</p>
+          <a class="home-details-link" href="{{ url_for('how_it_works') }}">Как работят резервациите и финансирането</a>
         </div>
       </section>
     </main>

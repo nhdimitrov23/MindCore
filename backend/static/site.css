@@ -364,7 +364,10 @@ a {
   inline-size: 100%;
 }
 
-.form-stack:has(#role-specialist:checked) .signup-city {
+.signup-form:not(:has(#role-volunteer:checked)) #volunteer-signup,
+.signup-form:has(#role-specialist:checked) .signup-city,
+.signup-form:has(#role-person:checked) .signup-adult-submit,
+.signup-form:has(#role-specialist:checked, #role-volunteer:checked) :is(.signup-age-check, .signup-participant-submit) {
   display: none;
 }
 

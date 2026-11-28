@@ -4,13 +4,14 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 from psycopg.rows import dict_row
 from pydantic import UUID4, BaseModel, StringConstraints, ValidationError, field_validator
 
 from backend import auth, db
 
 routes = Blueprint("funding", __name__, url_prefix="/sponsor/funding")
+public_routes = Blueprint("public_funding", __name__)
 MAX_BALANCE_CENTS = 2**31 - 1
 
 
@@ -196,3 +197,108 @@ def checkout(contribution_id):
         balance_cents=contribution["balance_cents"],
         error=error,
     ), 409 if error else 200
+
+
+PARTNERSHIP_INTERESTS = {
+    "contribution": "Дарение или спонсорство",
+    "partnership": "Партньорство",
+    "other": "Друг въпрос за екипа",
+}
+
+
+class PartnershipFields(BaseModel):
+    name: auth.DisplayName
+    email: auth.EmailAddress
+    organization: auth.CityName = ""
+    interest: Literal["contribution", "partnership", "other"]
+
+
+@public_routes.route("/contact", methods=["GET", "POST"])
+def contact():
+    error = None
+    values = {}
+    if request.method == "POST":
+        values = {key: request.form.get(key, "")[:limit] for key, limit in (
+            ("name", 100), ("email", 254), ("organization", 100), ("interest", 20),
+        )}
+        try:
+            fields = PartnershipFields.model_validate(request.form.to_dict())
+        except ValidationError:
+            error = "Проверете името, имейла, организацията и причината за контакт."
+        else:
+            auth.enforce_auth_limit("contact", fields.email)
+            with db.connect() as connection:
+                connection.execute(
+                    """
+                    INSERT INTO partnership_inquiries (name, email, organization, interest)
+                    VALUES (%(name)s, %(email)s, %(organization)s, %(interest)s)
+                    """,
+                    fields.model_dump(),
+                )
+            flash("Запитването е записано. Екипът може да отговори на посочения имейл.", "contact_success")
+            return redirect(url_for(".contact"), code=303)
+    return render_template(
+        "partnership_contact.html", interests=PARTNERSHIP_INTERESTS, values=values, error=error,
+    ), 400 if error else 200
+
+
+@public_routes.route("/donate", methods=["GET", "POST"])
+def donate():
+    simulation_available = not current_app.config["PUBLIC_ORIGIN"]
+    error = None
+    amount = ""
+    status = 200
+    if request.method == "POST":
+        if not simulation_available:
+            abort(403)
+        amount = request.form.get("amount", "")[:11]
+        try:
+            fields = ContributionFields.model_validate(request.form.to_dict())
+        except ValidationError:
+            error = "Въведете положителна сума в евро с до два знака след запетаята."
+            status = 400
+        else:
+            auth.enforce_auth_limit("donation", "public")
+            with db.connect() as connection:
+                fund_id, = connection.execute(
+                    "SELECT id FROM sponsor_funds WHERE sponsor_id IS NULL FOR UPDATE"
+                ).fetchone()
+                existing = connection.execute(
+                    "SELECT fund_id FROM sponsor_contributions WHERE id = %s",
+                    (fields.contribution_id,),
+                ).fetchone()
+                if existing and existing[0] != fund_id:
+                    abort(409)
+                if existing is None:
+                    total, = connection.execute(
+                        """
+                        SELECT COALESCE(sum(amount_cents), 0)
+                        FROM sponsor_contributions WHERE fund_id = %s AND status = 'credited'
+                        """,
+                        (fund_id,),
+                    ).fetchone()
+                    if total + fields.amount_cents > MAX_BALANCE_CENTS:
+                        error = "Тази вноска надвишава лимита на примерния фонд."
+                        status = 409
+                    else:
+                        inserted = connection.execute(
+                            """
+                            INSERT INTO sponsor_contributions (id, fund_id, amount_cents, status, resolved_at)
+                            VALUES (%s, %s, %s, 'credited', now())
+                            ON CONFLICT (id) DO NOTHING RETURNING id
+                            """,
+                            (fields.contribution_id, fund_id, fields.amount_cents),
+                        ).fetchone()
+                        if inserted is None:
+                            abort(409)
+                        connection.execute(
+                            "UPDATE sponsor_funds SET balance_cents = balance_cents + %s WHERE id = %s",
+                            (fields.amount_cents, fund_id),
+                        )
+            if error is None:
+                flash("Примерната вноска е добавена към общия фонд.", "donation_success")
+                return redirect(url_for(".donate"), code=303)
+    return render_template(
+        "community_donate.html", simulation_available=simulation_available, amount=amount,
+        contribution_id=uuid4(), error=error,
+    ), status

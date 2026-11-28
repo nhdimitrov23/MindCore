@@ -62,6 +62,7 @@ class DatabaseTests(DatabaseTestCase):
             "email": email.upper(),
             "password": password,
             "role": "sponsor",
+            "display_name": "Демо Участник",
         }
         unchecked = client.post("/signup", data={**fields, "password": ""})
         self.assertEqual(unchecked.status_code, 400)
@@ -83,10 +84,11 @@ class DatabaseTests(DatabaseTestCase):
         duplicate = client.post("/signup", data={**fields, "password": "another-fake-password"})
         self.assertEqual((duplicate.status_code, duplicate.location), (303, "/login"))
         with db.connect() as connection:
-            role, stored = connection.execute(
-                "SELECT role, password_hash FROM accounts WHERE email = %s", (email,),
+            role, stored, display_name = connection.execute(
+                "SELECT role, password_hash, display_name FROM accounts WHERE email = %s", (email,),
             ).fetchone()
         self.assertEqual(role, "person")
+        self.assertEqual(display_name, "Демо Участник")
         self.assertNotEqual(stored, password)
         self.assertTrue(db.verify_password(password, stored))
         login = client.get("/login")
@@ -115,6 +117,7 @@ class DatabaseTests(DatabaseTestCase):
             "email": email,
             "password": password,
             "age_confirmed": "yes",
+            "display_name": "Демо Участник",
         }
         invalid = client.post("/signup", data={**fields, "city": "x" * 101})
         self.assertEqual(invalid.status_code, 400)
@@ -276,7 +279,7 @@ class DatabaseTests(DatabaseTestCase):
 
         dashboard = person.get(f"/slots?day={day}")
         path = f"/slots/{slot_id}/reserve"
-        self.assertIn(path, dashboard.get_data(as_text=True))
+        self.assertIn(f"/checkout/slots/{slot_id}", dashboard.get_data(as_text=True))
         reserve = {"csrf_token": form_token(dashboard)}
         competitor = login("person@dead-air.example")
         checkout_path = person.post(path, data=reserve).location
@@ -301,7 +304,7 @@ class DatabaseTests(DatabaseTestCase):
                 """,
                 (slot_id,),
             ).fetchall()
-            self.assertEqual(booking, [("person@dead-air.example", 4100, 4000)])
+            self.assertEqual(booking, [("person@dead-air.example", 4000, 4000)])
         self.assertEqual(person.post("/logout", data=reserve).status_code, 303)
         self.assertEqual(person.get("/slots").location, "/login")
         with db.connect() as connection:

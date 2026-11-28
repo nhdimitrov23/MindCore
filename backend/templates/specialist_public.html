@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ specialist.display_name }} · Dead Air{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.therapist_map') }}">Към каталога</a>
+      </header>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>{{ specialist.display_name }}</h1>
+        <p>Профил, одобрен от екипа на Dead Air</p>
+      </div>
+      <section class="workspace-section workspace-panel" aria-labelledby="profile-heading">
+        <h2 id="profile-heading">Квалификация и формат на срещите</h2>
+        {% if specialist.qualification %}<p>{{ specialist.qualification }}</p>{% else %}<p>Няма публикувана информация за квалификацията.</p>{% endif %}
+        <p>{{ delivery_labels[specialist.delivery] }}</p>
+        {% if specialist.delivery != 'online' %}
+          {% if specialist.city or specialist.office_address %}
+            <p>{% if specialist.city %}{{ specialist.city }}{% if specialist.office_address %}, {% endif %}{% endif %}{{ specialist.office_address or '' }}</p>
+          {% endif %}
+          {% if specialist.office_directions %}<p>{{ specialist.office_directions }}</p>{% endif %}
+        {% endif %}
+        <p><a class="action action-primary" href="{{ url_for('slots.dashboard', specialist=specialist.id) }}">Вижте свободните часове</a></p>
+      </section>
+    </div>
+  </main>
+{% endblock %}

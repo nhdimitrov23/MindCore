@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Анонимни заявки · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <nav class="workspace-header-actions" aria-label="Анонимни заявки">
+          {% if can_offer %}<a href="{{ url_for('matching.browse') }}">Към частния списък със заявки</a>{% endif %}
+          <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+        </nav>
+      </header>
+
+      <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="matching-heading">
+        <h1 id="matching-heading">Анонимни заявки</h1>
+        <p>По желание можете да покажете тема на одобрени специалисти и доброволци и да получавате предложения.</p>
+      </section>
+      {% for message in get_flashed_messages(category_filter=['matching']) %}
+        <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+      {% endfor %}
+
+      <section class="workspace-section workspace-panel" aria-labelledby="matching-request">
+        <h2 id="matching-request">Вашата заявка</h2>
+        {% if own %}
+          <p><strong>{{ topics[own.topic] }}</strong> · Участник #{{ (own.id|string)[:8] }}</p>
+          <p>Темата и този случаен номер са видими в частния списък. След скриване остават достъпни приетите предложения.</p>
+          <form method="post" action="{{ url_for('matching.close_request', request_id=own.id) }}" data-pending-message="Скриване…">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="action action-secondary" type="submit">Скрийте заявката</button>
+            <span class="form-status" role="status"></span>
+          </form>
+        {% else %}
+          <p id="matching-privacy">Одобрените специалисти и доброволци виждат само темата и случайния номер на заявката. Можете да я скриете по всяко време.</p>
+          <form class="form-stack" method="post" action="{{ url_for('matching.publish_request') }}" aria-describedby="matching-privacy" data-pending-message="Показване…">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="matching-topic">С какво искате помощ?</label>
+            <select id="matching-topic" name="topic" required>
+              <option value="">Изберете тема</option>
+              {% for key, label in topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+            <label class="form-check" for="matching-consent">
+              <input id="matching-consent" type="checkbox" name="consent" value="yes" required>
+              Искам заявката ми да се вижда в частния списък.
+            </label>
+            <button class="action action-primary" type="submit">Покажете заявката</button>
+            <span class="form-status" role="status"></span>
+          </form>
+        {% endif %}
+      </section>
+
+      <section class="workspace-section workspace-panel" aria-labelledby="matching-offers">
+        <h2 id="matching-offers">Вашите предложения</h2>
+        {% if offers %}
+          <p>Можете да приемете или отклоните всяко предложение. При този избор името и имейлът ви остават скрити.</p>
+          <ul class="slot-list">
+            {% for offer in offers %}
+              {% set provider_label = 'Одобрен специалист' if offer.provider_kind == 'specialist' else 'Одобрен доброволец' %}
+              <li>
+                <div class="slot-content">
+                  <h3 id="offer-{{ offer.id }}">{{ provider_label }} · {{ topics[offer.topic] }}</h3>
+                  {% if offer.status == 'declined' %}
+                    <p>Отклонено</p>
+                  {% elif not offer.available %}
+                    <p>Предложението вече е недостъпно.</p>
+                  {% elif offer.provider_kind == 'specialist' %}
+                    <p>Профил на специалиста <a href="{{ url_for('slots.specialist_profile', specialist_id=offer.provider_id) }}">{{ offer.specialist_name }}</a></p>
+                    {% if offer.status == 'accepted' %}
+                      <p>Прието. Ако запазите час, специалистът ще види името от профила ви.</p>
+                      <p><a href="{{ url_for('slots.dashboard', specialist=offer.provider_id, _anchor='available-heading') }}">Вижте свободните часове</a></p>
+                    {% else %}
+                      <p>Приемете, за да отворите списъка със свободни часове.</p>
+                    {% endif %}
+                  {% elif offer.status == 'accepted' %}
+                    {% set note, label, endpoint = guidance[offer.topic] %}
+                    <p>Прието. {{ note }}</p>
+                    <p><a href="{{ url_for(endpoint) }}">{{ label }}</a></p>
+                  {% else %}
+                    <p>Доброволецът предлага готови насоки за ориентиране в платформата. За терапевтична среща можете да изберете специалист.</p>
+                  {% endif %}
+                </div>
+                {% if offer.status == 'pending' %}
+                  <form class="form-stack" method="post" action="{{ url_for('matching.decide_offer', offer_id=offer.id) }}" aria-labelledby="offer-{{ offer.id }}" data-pending-message="Записване…">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="filter-actions">
+                      {% if offer.available %}<button class="action action-primary" type="submit" name="decision" value="accept">Приемете</button>{% endif %}
+                      <button class="action action-secondary" type="submit" name="decision" value="decline">Отклонете</button>
+                    </div>
+                    <span class="form-status" role="status"></span>
+                  </form>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Все още нямате предложения.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

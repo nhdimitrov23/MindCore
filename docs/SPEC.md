@@ -2,7 +2,7 @@
 
 ## Demo
 
-1. The weekly draw awards a first-session voucher to an eligible fictional participant. A demo administrator can issue a voucher for a same-day rehearsal. The seeded specialist publishes a future standard appointment.
+1. An administrator can review a participant’s private request for funding and issue an account-bound first-session voucher or course discount. For a rehearsal, an administrator can also issue a voucher directly. The seeded specialist publishes a future standard appointment.
 2. The participant finds the appointment on the UTC calendar, applies the voucher, and confirms the simulated €1 checkout. The app records the booking, charge, and funding in one transaction and shows a receipt.
 3. With one seeded sponsor, the sponsor dashboard shows a €40 drop in the available balance and one additional funded booking. When multiple sponsors contribute, their combined debit is €40.
 
@@ -10,12 +10,12 @@
 
 | Simulated booking type | Person pays before optional discounts | Specialist receives | Session funding |
 | --- | ---: | ---: | --- |
-| Standard | €41 (€40 session + €1 platform fee) | €40 | Person |
-| Reduced | €21 (€20 session + €1 platform fee) | €20 | Person |
-| Standard with first-session voucher | €1 (€0 session + €1 platform fee) | €40 | Shared sponsor funds |
-| Specialist-donated | €0 | €0 | Specialist volunteers the time. |
+| Standard | €40 | €40 | Person |
+| Reduced | €20 | €20 | Person |
+| Standard with first-session voucher | €1 commitment fee | €40 | Shared sponsor funds |
+| Specialist-donated with first-session voucher | €1 | €0 | Specialist volunteers the time. |
 
-The €1 platform fee is charged once per paid participant checkout. Donated sessions and redeemed package visits are €0 at booking. Sponsor funds cover first-session vouchers and eligible sponsor-funded discounts. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
+The €1 commitment fee applies only to a first-session voucher, including a voucher redeemed on a donated appointment. Redeemed package visits are €0 at booking. The pooled budget covers eligible first-session vouchers and course discounts. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
 - **Homepage and registration.** The Bulgarian homepage explains Dead Air and links to sign-in and registration. Registration requires an email, a password of at least eight characters, and an 18+ declaration. It offers participant accounts, therapist accounts, and volunteer applications. Therapist accounts require approval before publishing. Age and email verification are outside this release.
