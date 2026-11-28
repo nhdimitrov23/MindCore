@@ -1,10 +1,76 @@
-# LiberHack contributor instructions
+# AGENTS.md — Dead Air (Liberhack)
 
-- Shared origin: https://github.com/nhdimitrov23/liberhack.git
-- Shared branch: `main`
-- Run all documented Windows CMD commands from the verified repository root. Each teammate chooses their own clone path.
-- Keep edits within the approved project scope. Follow the current specification in `docs/APPROVED_SPEC.md` and record decisions in `docs/DECISIONS.md`.
-- Use JavaScript and JSX for the Next.js frontend and Python with FastAPI and Pydantic for the backend. Keep the frontend and backend independently runnable and document changes to the API contract.
-- Use trustworthy sources for research and data. Record the publisher, original URL, and relevant date in the document that uses the source. Verify that the source supports the claim.
-- Only one computer develops at a time. Before handing off, update `docs/STATUS.md` and `docs/SESSION_HANDOFF.md` with the current work, verification results, and next steps. The incoming developer verifies origin, branch, and status before starting. Share the verified commit SHA in the handoff message.
-- Review the staged diff for credentials, generated output, and unrelated files before committing. Never commit real credentials or force-push, reset, or discard another developer's work. Stop on unexpected repository changes and coordinate with the team.
+## Project
+Dead Air turns a verified specialist's free slot into a funded, confidential booking.
+It is a coordination platform: no therapy, no chatbot, no diagnoses, no urgent-case triage.
+Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
+Product copy: Bulgarian. Code, docs and commit messages: English.
+Stack: Next.js, React (JavaScript/JSX), Tailwind CSS; Python, FastAPI, Pydantic.
+Add Motion, GSAP and React Three Fiber only as docs/DESIGN.md allows.
+
+## Jury rubric (check every milestone against it)
+A. Technical mastery and security, 30%. All code is written during the event; work started earlier scores 0.
+B. Radical critical thinking, 30%. A false claim is penalised.
+C. Design and accessibility, 20%.
+D. Presentation, 20%.
+Bonus: a responsibly documented vulnerability in an existing system.
+
+## Hard rules
+1. No fabricated facts. Every statistic, partner, price or result shown in the UI or the pitch
+   is listed in docs/CLAIMS.md with a source, or is labelled "simulated" or "proposed" on screen.
+2. No real sensitive data anywhere. The demo uses seeded fake data only.
+3. Security baseline: hashed passwords or a managed auth provider; role checks on the server
+   for person, specialist and sponsor; all input validated with Pydantic; no secrets in the repo
+   (variable names only in .env.example); booking blocks double reservations;
+   dependencies audited before the final push.
+4. Accessibility baseline: keyboard use, visible focus, contrast, alt text, reduced motion,
+   loading, error and empty states.
+5. Design follows docs/DESIGN.md. No generic AI layouts.
+6. No dead buttons and no fake success messages.
+
+## Approval policy
+- Ask for approval at three points only: the five setup details, the scope lock at kickoff,
+  and each milestone plan. The reply "go" is enough.
+- Inside an approved milestone, decide routine things yourself.
+  Stop and ask before changing scope or architecture.
+- Ask only blocking questions, in one batch, each with a proposed default,
+  so I can answer "defaults ok".
+- Every milestone plan states an estimate in hours.
+  If the work passes 1.5 times the estimate, stop and report.
+
+## Git rules (Windows CMD, shared branch main, one active coder)
+Verify identity and state before any change:
+  git rev-parse --show-toplevel
+  git remote get-url origin
+  git branch --show-current
+  git status
+Sync:
+  git fetch origin
+  git pull --ff-only origin main
+Save:
+  git status
+  git add -A
+  git diff --cached --name-only      (check for secrets and unrelated files)
+  git commit -m "<true description>"
+  git push origin main               (then confirm HEAD equals origin/main)
+Checkpoint, after a verified and demo-safe push:
+  git tag demo-ok-<N>
+  git push origin demo-ok-<N>
+Never force-push, never reset --hard, never discard local work, never commit .env files.
+Never store an absolute local path in any project file.
+Stop and ask if: the folder is not the expected repository, origin or branch differs,
+the tree has unexpected changes, the pull cannot fast-forward, or authentication fails.
+Do not push a broken or unfinished state to main without asking.
+
+## Reply style
+Plans in 12 lines or fewer, reports in 10 lines or fewer, unless I ask for detail.
+Separate confirmed facts from recommendations.
+
+## Documents (each has one job)
+docs/BRIEF.md     challenge, rubric, concept
+docs/SPEC.md      approved scope and architecture
+docs/DESIGN.md    style system
+docs/CLAIMS.md    sources ledger
+docs/DECISIONS.md decisions and reasons
+docs/HANDOFF.md   current status and the exact next task
+docs/IDEAS.md     teammate proposals

@@ -1,11 +1,18 @@
-# Local environments and credentials
+# Local configuration and secrets
 .env
 .env.*
-.envrc
+!.env.example
 *.pem
-*.key
 
-# JavaScript dependencies and build output
+# Python
+.venv/
+.venv-dead-air/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node and Next.js
 node_modules/
 .next/
 out/
@@ -13,14 +20,8 @@ coverage/
 *.tsbuildinfo
 npm-debug.log*
 
-# Python environments and caches
-.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-
-# Local editor and OS files
+# Editor and OS
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
