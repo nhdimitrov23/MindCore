@@ -48,7 +48,11 @@
                  autocomplete="name" maxlength="100" required{% if errors and 'display_name' in errors %} aria-invalid="true"{% endif %}>
           <label for="city">Град{% if not specialist %} (по желание){% endif %}</label>
           <input id="city" name="city" value="{{ values.city|default('') }}" maxlength="100"
-                 {% if specialist %}required{% endif %}{% if errors and 'city' in errors %} aria-invalid="true"{% endif %}>
+                 {% if specialist %}required{% else %}aria-describedby="participant-city-hint"{% endif %}
+                 {% if errors and 'city' in errors %}aria-invalid="true"{% endif %}>
+          {% if not specialist %}
+            <small id="participant-city-hint">Използваме града за подреждане на специалистите и за началния изглед на картата.</small>
+          {% endif %}
           {% if specialist %}
             <label for="office-address">Публичен адрес на кабинета</label>
             <input id="office-address" name="office_address" value="{{ values.office_address|default('') }}"

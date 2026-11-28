@@ -649,6 +649,10 @@ a {
   margin: 0;
 }
 
+.city-search {
+  margin-block-end: 1rem;
+}
+
 #therapist-map,
 #office-map {
   background: var(--paper);

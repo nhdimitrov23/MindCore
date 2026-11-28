@@ -1,7 +1,7 @@
 <div id="day-results" class="appointment-results">
   {% if slots %}
     <h3>Часове за избраната дата</h3>
-    {% for specialist_id, specialist_slots in slots|groupby("specialist_id") %}
+    {% for specialist_id, specialist_slots in appointment_groups %}
       <section class="appointment-specialist" aria-labelledby="appointment-specialist-{{ specialist_id }}">
         <h4 id="appointment-specialist-{{ specialist_id }}">{{ specialist_slots[0].specialist }}</h4>
         {% for kind, kind_slots in specialist_slots|groupby("kind") %}

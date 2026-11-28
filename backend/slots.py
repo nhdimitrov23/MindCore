@@ -24,7 +24,7 @@ from pydantic import (
     model_validator,
 )
 
-from backend import auth, db, funding
+from backend import auth, db, funding, localities
 
 routes = Blueprint("slots", __name__)
 BookingKind = Literal["standard", "reduced", "sponsored", "specialist_donated"]
@@ -75,6 +75,10 @@ class SlotFields(BaseModel):
 
 class ReservationTarget(BaseModel):
     slot_id: int = Field(ge=1, le=2**63 - 1)
+
+
+class DirectoryLocation(BaseModel):
+    city: str | None = Field(default=None, max_length=100)
 
 
 class CancellationFields(BaseModel):
@@ -483,6 +487,12 @@ def cancel_slot(specialist_id, slot_id):
             )
 
 
+def participant_city(account):
+    if account and account.role == "person":
+        return localities.find_city(auth.get_profile(account.id).get("city"))
+    return None
+
+
 def render_dashboard(account, error=None, code=200, values=None):
     visible_slots, reservations = [], []
     calendar = None
@@ -491,6 +501,7 @@ def render_dashboard(account, error=None, code=200, values=None):
     language = "bg"
     filter_values = {}
     therapists = []
+    appointment_groups = []
     selected_therapist = None
     if account.role == "specialist" and account.status == "active":
         visible_slots = get_specialist_slots(account.id)
@@ -501,7 +512,15 @@ def render_dashboard(account, error=None, code=200, values=None):
         visible_slots, reservations, counts = get_person_slots(account.id, filters, month)
         calendar = month_calendar(month, today, counts)
         filter_values = filters.model_dump(mode="json", exclude_none=True)
-        therapists = get_therapists()
+        city = participant_city(account)
+        therapists = localities.by_proximity(get_therapists(), city)
+        ranks = {office["id"]: rank for rank, office in enumerate(therapists)} if city else {}
+        grouped_slots = {}
+        for slot in visible_slots:
+            grouped_slots.setdefault(slot["specialist_id"], []).append(slot)
+        appointment_groups = sorted(
+            grouped_slots.items(), key=lambda group: (ranks.get(group[0], len(ranks)), group[0])
+        )
         selected_therapist = next((item for item in therapists if item["id"] == filters.specialist), None)
     elif account.role == "sponsor":
         fund = get_sponsor_totals(account.id)
@@ -520,6 +539,7 @@ def render_dashboard(account, error=None, code=200, values=None):
         date_filters={key: value for key, value in filter_values.items() if key != "day"},
         calendar=calendar,
         therapists=therapists,
+        appointment_groups=appointment_groups,
         selected_therapist=selected_therapist,
         now_utc=datetime.now(UTC),
         error=error,
@@ -588,7 +608,16 @@ def get_therapists():
 
 @routes.get("/therapists")
 def therapist_map():
-    offices = get_therapists()
+    try:
+        search = DirectoryLocation(city=request.args.get("city")).city
+    except ValidationError:
+        abort(400, "Въведете име на град до 100 знака.")
+    if search is None:
+        city = participant_city(auth.current_account())
+    else:
+        search = search.strip()
+        city = localities.find_city(search)
+    offices = localities.by_proximity(get_therapists(), city)
     pins = [
         {
             "name": office["display_name"],
@@ -599,7 +628,10 @@ def therapist_map():
         for office in offices
         if office["office_address"] and office["latitude"] is not None and office["longitude"] is not None
     ]
-    return render_template("therapist_map.html", offices=offices, pins=pins)
+    return render_template(
+        "therapist_map.html", offices=offices, pins=pins, city=city,
+        city_suggestions=localities.CITY_SUGGESTIONS, search=search, city_error=bool(search and not city),
+    )
 
 
 @routes.post("/slots")

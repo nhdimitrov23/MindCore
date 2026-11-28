@@ -121,6 +121,7 @@ class MilestoneTwoTests(unittest.TestCase):
     def test_reservation_only_uses_the_signed_in_person_and_rejects_a_repeat(self):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
+            patch("backend.auth.get_profile", return_value={}),
             patch("backend.slots.get_person_slots", return_value=([], [], {})),
             patch("backend.slots.get_therapists", return_value=[]),
             patch("backend.slots.reserve_slot", side_effect=[4, None, 4, None]) as reserve,

@@ -9,7 +9,10 @@ mapButton.addEventListener("click", async () => {
   try {
     await loadLeaflet();
     mapPanel.hidden = false;
+    const center = JSON.parse(document.querySelector("#therapist-map-center").textContent);
     const map = createStreetMap(mapPanel, {
+      center: center ?? undefined,
+      zoom: center ? 12 : undefined,
       onTileError: () => {
         mapStatus.textContent = "Част от картата не се зареди. Специалистите са в списъка по-долу.";
       },
@@ -28,9 +31,9 @@ mapButton.addEventListener("click", async () => {
       popup.append(title, address, link);
       window.L.marker(pin.point, { alt: pin.name, title: pin.name }).addTo(map).bindPopup(popup);
     }
-    if (pins.length === 1) {
+    if (!center && pins.length === 1) {
       map.setView(pins[0].point, 13);
-    } else if (pins.length > 1) {
+    } else if (!center && pins.length > 1) {
       map.fitBounds(pins.map(pin => pin.point), { padding: [25, 25], maxZoom: 13 });
     }
     mapButton.hidden = true;

@@ -17,6 +17,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 ## Booking and availability
 
 - Participants can book from the availability search, filter by therapist and time, request another time, and check other therapists for the same start. Therapists can offer an open slot in response, and the participant decides whether to book it.
+- A saved participant city now centers the map when opened and puts local specialists first in the directory, booking filters, and appointment results. The directory accepts a temporary city choice. Approximate ranking uses office pins when present and city centers otherwise. Unrecognized or missing places use the default view. [GeoNames data](https://www.geonames.org/export/)
 - Specialists land on the Hours tab, where approved accounts see who booked, when, and can cancel an upcoming slot. The separate Profile tab contains account details and the office map. Cancelling preserves the reservation history and atomically returns simulated funding. Migration 010 normalizes specialist role aliases and default names, preserving profile names and approval status.
 
 ## Security hardening

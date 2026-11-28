@@ -16,14 +16,36 @@
         <p>Разгледайте специалистите, техните публикувани адреси и свободни часове.</p>
       </div>
       <div class="workspace-panel">
+        <form class="form-stack city-search" method="get" action="{{ url_for('slots.therapist_map') }}" aria-label="Търсене по град">
+          <label for="browse-city">Град</label>
+          <input id="browse-city" name="city" type="search" list="browse-cities" maxlength="100"
+                 value="{{ city.name if city else (search or '') }}" autocomplete="off"
+                 {% if city_error %}aria-invalid="true" aria-describedby="unknown-city"{% endif %}>
+          <datalist id="browse-cities">
+            {% for suggestion in city_suggestions %}<option value="{{ suggestion }}"></option>{% endfor %}
+          </datalist>
+          {% if city_error %}
+            <p id="unknown-city" class="form-error" role="alert">Градът не е намерен. Опитайте с име от списъка.</p>
+          {% endif %}
+          <div class="filter-actions">
+            <button class="action action-secondary" type="submit">Покажете града</button>
+            {% if city or search %}
+              <a href="{{ url_for('slots.therapist_map', city='') }}">Всички градове</a>
+            {% endif %}
+          </div>
+        </form>
         <button class="action action-primary" type="button" id="load-therapist-map" hidden>Заредете интерактивната карта</button>
         <p id="therapist-map-status" role="status"></p>
         <div id="therapist-map" tabindex="-1" aria-label="Карта на кабинетите по градове" hidden></div>
-        <p class="map-attribution"><a href="https://www.openstreetmap.org/">OpenStreetMap</a></p>
+        <p class="map-attribution"><a href="https://www.openstreetmap.org/">OpenStreetMap</a> ·
+          Данни за градовете: <a href="https://www.geonames.org/">GeoNames</a>
+          (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p>
         <script type="application/json" id="therapist-pins">{{ pins|tojson }}</script>
+        <script type="application/json" id="therapist-map-center">{{ (city.point if city else none)|tojson }}</script>
       </div>
       <section class="workspace-section" aria-labelledby="office-heading">
         <h2 id="office-heading">Специалисти</h2>
+        {% if city %}<p>Първо в {{ city.name }}, след това по приблизителна близост до центъра на града.</p>{% endif %}
         {% if offices %}
           <ul class="slot-list">
             {% for office in offices %}
