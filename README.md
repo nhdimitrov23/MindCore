@@ -115,13 +115,13 @@ Run the backend in one terminal.
 **Arch Linux**
 
 ```bash
-backend/.venv-dead-air/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+backend/.venv-dead-air/bin/python -m flask --app backend.main run --host 127.0.0.1 --port 8000
 ```
 
 **Windows CMD**
 
 ```cmd
-backend\.venv-dead-air\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+backend\.venv-dead-air\Scripts\python.exe -m flask --app backend.main run --host 127.0.0.1 --port 8000
 ```
 
 Run the frontend in a second terminal on either platform.
@@ -132,7 +132,7 @@ npm --prefix frontend run dev -- --hostname 127.0.0.1 --port 3000
 
 Open [the local frontend](http://127.0.0.1:3000) and look for **Връзката с API работи.** Use the address shown so the browser origin matches the backend CORS settings.
 
-The frontend and API health check use local defaults. To change the frontend origin, set `FRONTEND_ORIGIN` in the backend’s CMD window before starting Uvicorn. To change the API origin, put `NEXT_PUBLIC_API_URL` in `frontend/.env.local` and restart Next.js. A value prefixed with `NEXT_PUBLIC_` is visible to browsers.
+The frontend and API health check use local defaults. To change the frontend origin, set `FRONTEND_ORIGIN` in the backend terminal before starting Flask. To change the API origin, put `NEXT_PUBLIC_API_URL` in `frontend/.env.local` and restart Next.js. A value prefixed with `NEXT_PUBLIC_` is visible to browsers.
 
 ## Verify the app
 
@@ -142,6 +142,7 @@ Run the build with the frontend dev server stopped. Start both servers before th
 
 ```bash
 backend/.venv-dead-air/bin/python -m pip check
+backend/.venv-dead-air/bin/python -m unittest backend.test_api -v
 npm --prefix frontend run build
 curl --fail --show-error --include -H 'Origin: http://127.0.0.1:3000' http://127.0.0.1:8000/health
 ```
@@ -150,8 +151,9 @@ curl --fail --show-error --include -H 'Origin: http://127.0.0.1:3000' http://127
 
 ```cmd
 backend\.venv-dead-air\Scripts\python.exe -m pip check
+backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api -v
 npm --prefix frontend run build
 curl.exe --fail --show-error --include -H "Origin: http://127.0.0.1:3000" http://127.0.0.1:8000/health
 ```
 
-The health response should be HTTP 200 with `{"status":"ok"}` and an `Access-Control-Allow-Origin` header for the frontend origin. For the browser error check, stop Uvicorn and reload. The page should display **Връзката с API не е потвърдена.** Restart Uvicorn and reload to recheck the connection. The frontend needs network access at build time to fetch the Cyrillic and Latin font files that it serves locally.
+Open [the health endpoint](http://127.0.0.1:8000/health) directly to inspect the API response. The health response should be HTTP 200 with `{"status":"ok"}` and an `Access-Control-Allow-Origin` header for the frontend origin. For the browser error check, stop Flask and reload. The page should display **Връзката с API не е потвърдена.** Restart Flask and reload to recheck the connection. The frontend needs network access at build time to fetch the Cyrillic and Latin font files that it serves locally.

@@ -5,7 +5,7 @@ Dead Air turns a verified specialist's free slot into a funded, confidential boo
 It is a coordination platform: no therapy, no chatbot, no diagnoses, no urgent-case triage.
 Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
 Product copy: Bulgarian. Code, docs and commit messages: English.
-Stack: Next.js, React (JavaScript/JSX), Tailwind CSS; Python, FastAPI, Pydantic.
+Stack: Next.js, React (JavaScript/JSX), Tailwind CSS; Python, Flask, Pydantic.
 Add Motion, GSAP and React Three Fiber only as docs/DESIGN.md allows.
 
 ## Database and demo environment

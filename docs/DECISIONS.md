@@ -11,3 +11,4 @@
 | 2026-11-28 | Make M1 database-only. Put login, role enforcement, and the slot workflow in M2. | The receiving computer can establish and verify the database before starting the app features. |
 | 2026-11-28 | Keep one PostgreSQL Compose service and named volume. On an empty volume it creates `dead_air` and assigns ownership to the dedicated non-superuser `dead_air_app`. | Makes local setup repeatable and preserves initialized volumes between starts. |
 | 2026-11-28 | Run database regression tests in a disposable schema inside `dead_air`. | Tests migrations, seeding, and constraints on the same PostgreSQL instance without changing persistent demo accounts or balances. |
+| 2026-11-28 | Use Flask for the backend HTTP server and retain Pydantic validation. | The team selected Flask. The frontend keeps the existing health endpoint and PostgreSQL setup. |
