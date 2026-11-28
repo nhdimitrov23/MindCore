@@ -4,9 +4,15 @@
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
 {% macro price_details(kind, person_cents, specialist_cents) %}
-  <p class="slot-prices"><strong>Предложена цена</strong> · {{ person_cents|euro }} за участника · {{ specialist_cents|euro }} за специалиста</p>
+  <p class="slot-prices">
+    <span class="price-label">Предложена цена</span>
+    <strong>{{ person_cents|euro }} за участника</strong>
+    {% if kind != "sponsored" %}
+      <span>{{ specialist_cents|euro }} за специалиста</span>
+    {% endif %}
+  </p>
   {% if kind == "sponsored" %}
-    <p class="slot-prices">Фондът покрива плащането към специалиста. Участникът плаща отделна такса за платформата.</p>
+    <p class="coverage-note"><strong>Фондът покрива {{ specialist_cents|euro }} за специалиста.</strong> Отделната такса на участника е за платформата.</p>
   {% endif %}
 {% endmacro %}
 {% block body %}
@@ -21,102 +27,121 @@
         </form>
       </header>
 
-      <h1>{{ account.display_name }}</h1>
-      <p>Симулация с измислени профили, часове и плащания.</p>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>{{ account.display_name }}</h1>
+        <p>Симулация с измислени профили, часове и плащания.</p>
+      </div>
+      {% if request.method == "GET" %}
+        {% for message in get_flashed_messages(category_filter=["success"]) %}
+          <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+        {% endfor %}
+      {% endif %}
 
       {% if account.role == "specialist" %}
-        <section class="workspace-section" aria-labelledby="publish-heading">
-          <h2 id="publish-heading">Публикуване на час</h2>
-          {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-          <form class="form-stack" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <label for="kind">Вид на часа</label>
-            <select id="kind" name="kind" required>
-              {% for kind, rates in booking_types.items() %}
-                <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
-              {% endfor %}
-            </select>
-            <label for="starts_at">Начало (UTC)</label>
-            <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
-            <label for="ends_at">Край (UTC)</label>
-            <input id="ends_at" name="ends_at" type="datetime-local" value="{{ values.get('ends_at', '') }}" required>
-            <button class="action" type="submit">Публикувайте часа</button>
-            <span class="form-status" role="status"></span>
-          </form>
-        </section>
-        <section class="workspace-section" aria-labelledby="published-heading">
-          <h2 id="published-heading">Публикувани часове</h2>
-          {% if slots %}
-            <ul class="slot-list">
-              {% for slot in slots %}
-                <li>
-                  <div>
-                    <strong>{{ booking_types[slot.kind].label }}</strong>
-                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                  </div>
-                  <strong>{{ "Резервиран" if slot.booked else "Свободен" }}</strong>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p>Все още няма публикувани бъдещи часове.</p>
-          {% endif %}
-        </section>
+        <div class="dashboard-grid">
+          <section class="workspace-section workspace-panel" aria-labelledby="publish-heading">
+            <h2 id="publish-heading">Публикуване на час</h2>
+            {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+            <form class="form-stack publish-form" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label for="kind">Вид на часа</label>
+              <select id="kind" name="kind" required>
+                {% for kind, rates in booking_types.items() %}
+                  <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
+                {% endfor %}
+              </select>
+              <div class="date-fields">
+                <div>
+                  <label for="starts_at">Начало (UTC)</label>
+                  <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
+                </div>
+                <div>
+                  <label for="ends_at">Край (UTC)</label>
+                  <input id="ends_at" name="ends_at" type="datetime-local" value="{{ values.get('ends_at', '') }}" required>
+                </div>
+              </div>
+              <button class="action action-primary" type="submit">Публикувайте часа</button>
+              <span class="form-status" role="status"></span>
+            </form>
+          </section>
+          <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
+            <h2 id="published-heading">Публикувани часове</h2>
+            {% if slots %}
+              <ul class="slot-list">
+                {% for slot in slots %}
+                  <li>
+                    <div class="slot-content">
+                      <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
+                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                    </div>
+                    <strong class="slot-state">{{ "Резервиран" if slot.booked else "Свободен" }}</strong>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="empty-state">Все още няма публикувани бъдещи часове.</p>
+            {% endif %}
+          </section>
+        </div>
 
       {% elif account.role == "person" %}
-        <section class="workspace-section" aria-labelledby="available-heading">
-          <h2 id="available-heading">Свободни часове</h2>
-          {% if slots %}
-            <ul class="slot-list">
-              {% for slot in slots %}
-                {% set rates = booking_types[slot.kind] %}
-                <li>
-                  <div>
-                    <strong>{{ rates.label }} · {{ slot.specialist }}</strong>
-                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                    {{ price_details(slot.kind, rates.person_cents, rates.specialist_cents) }}
-                  </div>
-                  {% if slot.can_reserve %}
-                    <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <button class="action" type="submit" aria-label="Резервирайте часа на {{ slot.starts_at|slot_time }}">Резервирайте</button>
-                      <span class="form-status" role="status"></span>
-                    </form>
-                  {% else %}
-                    <p>Няма достатъчно средства във фонда.</p>
-                  {% endif %}
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p>В момента няма свободни часове.</p>
-          {% endif %}
-        </section>
-        <section class="workspace-section" aria-labelledby="reservations-heading">
-          <h2 id="reservations-heading">Вашите резервации</h2>
-          {% if reservations %}
-            <ul class="slot-list">
-              {% for slot in reservations %}
-                <li>
-                  <div>
-                    <strong>{{ booking_types[slot.kind].label }} · {{ slot.specialist }}</strong>
-                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                    {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
-                  </div>
-                  <strong>Резервиран</strong>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p>Все още нямате резервации.</p>
-          {% endif %}
-        </section>
+        <div class="dashboard-grid">
+          <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
+            <h2 id="available-heading">Свободни часове</h2>
+            {% if slots %}
+              <ul class="slot-list">
+                {% for slot in slots %}
+                  {% set rates = booking_types[slot.kind] %}
+                  <li>
+                    <div class="slot-content">
+                      <strong class="slot-kind">{{ rates.label }}</strong>
+                      <p class="slot-specialist">{{ slot.specialist }}</p>
+                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                      {{ price_details(slot.kind, rates.person_cents, rates.specialist_cents) }}
+                    </div>
+                    {% if slot.can_reserve %}
+                      <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="action action-primary" type="submit" aria-label="Резервирайте {{ rates.label|lower }} час на {{ slot.starts_at|slot_time }}">Резервирайте</button>
+                        <span class="form-status" role="status"></span>
+                      </form>
+                    {% else %}
+                      <p class="slot-state">Няма достатъчно средства във фонда.</p>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="empty-state">В момента няма свободни часове.</p>
+            {% endif %}
+          </section>
+          <section class="workspace-section workspace-panel" aria-labelledby="reservations-heading">
+            <h2 id="reservations-heading">Вашите резервации</h2>
+            {% if reservations %}
+              <ul class="slot-list">
+                {% for slot in reservations %}
+                  <li>
+                    <div class="slot-content">
+                      <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
+                      <p class="slot-specialist">{{ slot.specialist }}</p>
+                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                      {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
+                    </div>
+                    <strong class="slot-state">Резервиран</strong>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="empty-state">Все още нямате резервации.</p>
+            {% endif %}
+          </section>
+        </div>
         <section class="workspace-section" aria-labelledby="types-heading">
           <h2 id="types-heading">Видове часове</h2>
           <ul class="booking-types">
             {% for kind, rates in booking_types.items() %}
               <li>
-                <strong>{{ rates.label }}</strong>
+                <strong class="slot-kind">{{ rates.label }}</strong>
                 {{ price_details(kind, rates.person_cents, rates.specialist_cents) }}
               </li>
             {% endfor %}
@@ -124,21 +149,21 @@
         </section>
 
       {% elif account.role == "sponsor" %}
-        <section class="workspace-section" aria-labelledby="sponsor-heading">
+        <section class="workspace-section workspace-panel" aria-labelledby="sponsor-heading">
           <h2 id="sponsor-heading">Спонсорство</h2>
           {% if fund is not none %}
             <dl class="fund-summary">
-              <div>
+              <div class="fund-balance" data-register="loud">
                 <dt>Наличност във фонда</dt>
                 <dd>{{ fund.balance_cents|euro }}</dd>
               </div>
-              <div>
+              <div class="fund-count">
                 <dt>Финансирани резервации</dt>
                 <dd>{{ fund.funded_count }}</dd>
               </div>
             </dl>
           {% else %}
-            <p>Няма наличен демо фонд за този профил.</p>
+            <p class="empty-state">Няма наличен демо фонд за този профил.</p>
           {% endif %}
         </section>
       {% endif %}

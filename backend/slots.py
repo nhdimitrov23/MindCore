@@ -3,7 +3,16 @@
 from datetime import UTC, datetime
 from typing import Literal, NamedTuple
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    get_flashed_messages,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from psycopg.rows import dict_row
 from pydantic import (
     AwareDatetime,
@@ -220,6 +229,12 @@ def render_dashboard(account, error=None, code=200, values=None):
     ), code
 
 
+@routes.before_request
+def discard_previous_confirmation():
+    if request.method == "POST":
+        get_flashed_messages(category_filter=["success"])
+
+
 @routes.get("/slots")
 def dashboard():
     account = auth.current_account()
@@ -245,6 +260,7 @@ def publish():
         return render_dashboard(
             account, "Този интервал вече е зает или е започнал.", 409, values
         )
+    flash("Часът е публикуван.", "success")
     return redirect(url_for("slots.dashboard"), code=303)
 
 
@@ -262,4 +278,5 @@ def reserve(slot_id):
         abort(409, "Няма достатъчно средства във фонда за този час.")
     if booking_id is None:
         abort(409, "Този час вече не е наличен.")
+    flash("Резервацията е потвърдена.", "success")
     return redirect(url_for("slots.dashboard"), code=303)

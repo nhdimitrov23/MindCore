@@ -275,6 +275,179 @@ a {
   margin: 0.25rem 0 0;
 }
 
+.skip-link {
+  background: var(--ink);
+  color: var(--paper);
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  padding: 0.65rem 1rem;
+  position: absolute;
+  transform: translateY(calc(-100% - 1rem));
+  z-index: 1;
+}
+
+.skip-link:focus {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+  transform: none;
+}
+
+.home-intro {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  margin: 1rem 0 0;
+}
+
+.action-primary {
+  background: var(--signal);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.workspace-intro {
+  margin-block: 1.75rem;
+}
+
+.workspace-intro h1 {
+  margin-block-start: 0;
+}
+
+.workspace-intro p {
+  line-height: 1.55;
+  margin-block-end: 0;
+}
+
+.dashboard-grid {
+  align-items: start;
+  display: grid;
+  gap: 1.15rem;
+}
+
+.workspace-panel,
+.demo-accounts {
+  background: #fff;
+  border: 1px solid #bdbab4;
+  border-radius: 0.6rem;
+  min-inline-size: 0;
+  padding: clamp(0.9rem, 3vw, 1.4rem);
+}
+
+.dashboard-grid .workspace-panel {
+  margin-block-start: 0;
+}
+
+.publish-form {
+  max-inline-size: none;
+}
+
+.date-fields {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  inline-size: 100%;
+  margin-block-start: 0.5rem;
+}
+
+.date-fields label {
+  display: block;
+  margin-block-end: 0.4rem;
+}
+
+.date-fields > div,
+.slot-content {
+  min-inline-size: 0;
+}
+
+.slot-content {
+  flex: 1 1 14rem;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+.slot-kind {
+  display: inline-block;
+  font-weight: 750;
+}
+
+.slot-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.slot-state,
+.empty-state {
+  background: var(--paper);
+  border-inline-start: 3px solid #625e58;
+  padding: 0.5rem 0.75rem;
+}
+
 .slot-prices {
-  margin: 0.35rem 0 0;
+  display: grid;
+  gap: 0.15rem;
+  line-height: 1.4;
+  margin: 0.7rem 0 0;
+}
+
+.price-label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.coverage-note {
+  border-inline-start: 3px solid var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  padding-inline-start: 0.65rem;
+}
+
+.fund-summary > div {
+  border-radius: 0.45rem;
+  margin-block-end: 0;
+  padding: clamp(1rem, 4vw, 1.6rem);
+}
+
+.fund-summary .fund-balance dd {
+  color: var(--signal);
+  font-size: clamp(2rem, 8vw, 3.6rem);
+}
+
+.fund-summary .fund-count {
+  background: var(--paper);
+}
+
+.confirmation {
+  background: var(--signal);
+  border: 1px solid var(--ink);
+  border-radius: 0.35rem;
+  color: var(--ink);
+  font-weight: 750;
+  margin-block: 0 1.15rem;
+  padding: 0.8rem 1rem;
+}
+
+.confirmation:focus {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (min-width: 52rem) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .confirmation {
+    animation: show-confirmation 180ms ease-out both;
+  }
+
+  @keyframes show-confirmation {
+    from {
+      opacity: 0;
+      translate: 0 0.2rem;
+    }
+    to {
+      opacity: 1;
+      translate: none;
+    }
+  }
 }

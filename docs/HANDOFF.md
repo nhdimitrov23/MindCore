@@ -1,28 +1,27 @@
 ## Where we are
 
-M3 adds all four simulated booking types and a sponsor dashboard to the existing Flask app. Sponsored bookings use the existing PostgreSQL fund and ledger. The health page, seeded sign-in, and standard booking remain available on the same server. The next milestone is M4, interface and presentation.
+M4 makes the existing booking demo easier to follow. The dashboards emphasize appointment types, and the participant can see proposed prices and fund coverage before booking. Successful publishes and reservations show a focused confirmation. The sponsor dashboard emphasizes the simulated balance and funded count. The next milestone is M5, browse and supporting pages.
 
 ## Works and verified
 
-- All 19 tests passed against local PostgreSQL 18.7 in temporary schemas. They verify the four prices, role checks, sponsor isolation, competing reservations for one slot, competing debits against the last €40, and rollback when a ledger insert fails.
-- In Chromium at 390 px, the specialist published a sponsored slot, the participant saw the proposed €1 fee and confirmed the reservation, and the sponsor saw the seeded fund go from €400 to €360 and the funded count from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry. The sponsor view showed aggregate totals only.
-- Ruff, Python dependency consistency, and Python and Jinja compilation checks passed. The live health endpoint returned HTTP 200. Tests and the browser walkthrough used disposable schemas and preserved persistent demo data.
+- All 19 tests passed with local PostgreSQL 18.7. The suite covers the four prices, role checks, sponsor isolation, competing reservations and debits, and rollback on a failed ledger write. Updated tests also verify that a successful notice is consumed once and a failed retry clears any pending success.
+- Chromium verified the full sponsored booking flow at 390 px, the two-column dashboard at 1280 px, the keyboard skip link, visible focus, pending state, inline error and empty states, the confirmation and balance colors, and reduced motion. The simulated €1 fee and €40 coverage were visible, the fund went from €400 to €360, and the funded count went from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry. The sponsor view showed aggregate totals only.
+- Ruff, Python dependency consistency, JavaScript syntax, and Python and Jinja compilation checks passed. The live health endpoint returned HTTP 200. Tests and the browser walkthrough used disposable schemas and preserved persistent demo data.
 
 ## Broken or unfinished
 
-- Restart the development Flask process to load M3. The changes use the existing schema and demo accounts. Check the current local fund balance before rehearsing.
-- M4 interface polish, the final Python dependency advisory audit, and the final jury rehearsal remain open. The M3 browser walkthrough was verified on Arch Linux.
+- Restart the development Flask process to load M4. Use the existing schema and demo accounts. Check the current local fund balance before rehearsing.
+- The final Python dependency advisory audit and jury rehearsal remain open. The M4 browser walkthrough ran on Arch Linux. Windows setup and screen-reader use were outside this run.
 
 ## Exact next task
 
-1. Approve **M4 — Interface and presentation (2 hours)** before editing. Start with `backend/templates/slots.html`, shared templates under `backend/templates/`, and `backend/static/site.css`. Use the [design tokens](DESIGN.md) and keep the existing Flask flow.
-2. Make the appointment type, simulated price, reservation confirmation, and sponsor balance easy to identify during the walkthrough. Use motion only where it clarifies state and honor reduced-motion settings. Verify keyboard focus, contrast, error and empty states, mobile layout, and the M3 regression suite.
-3. Main risks are visual changes hiding controls or labels and presentation copy implying real payments or real partners. Keep standard and sponsored booking functional, distinguish proposed prices and simulated totals, and verify claims against [CLAIMS.md](CLAIMS.md).
+1. Approve **M5 — Browse and supporting pages (1 hour)** before editing. Start with the participant's available-slot view in `backend/slots.py` and `backend/templates/slots.html`. Add a useful time filter if it fits the existing model. Add basic fictional specialist details or static supporting pages as time allows.
+2. Verify that a participant can find and book the published demo slot with keyboard or mouse on mobile. Check empty results, preserved filter values, and the existing sponsored booking flow.
+3. Keep the booking POST and role checks working. Potential risks include time zone boundaries hiding slots and public details implying professional verification. The current slot data has no appointment format field.
 
 ## Decisions made since the last handoff
 
-- A sponsored reservation books the slot, debits the existing shared demo fund, and writes one funding entry in the same PostgreSQL transaction. Sponsor pages read the signed-in sponsor's aggregate totals. See [DECISIONS.md](DECISIONS.md).
-- A freshly loaded page shows an underfunded sponsored slot as unavailable. The database still guards stale and simultaneous submissions.
+- Successful publish and reserve actions show a focused confirmation on the resulting page. Only that notice animates, and the animation respects the browser's reduced-motion preference. See [DECISIONS.md](DECISIONS.md).
 
 ## Environment
 
@@ -32,9 +31,9 @@ M3 adds all four simulated booking types and a sponsor dashboard to the existing
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The base before the M3 changes is `fa17d8883f1d735249f7a34193236dbfcef94b64`. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. M4 is local at this handoff. Its pushed base is the M3 commit `77ae57596b1d6e89c28b3de5af4e32c6871959f6`. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status
 
-**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot of type **Финансиран**. Sign out, sign in as `person@dead-air.example`, and reserve that slot. Check **Вашите резервации** for confirmation. Sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.
+**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot of type **Финансиран**. Look for **Часът е публикуван.** Sign out, sign in as `person@dead-air.example`, and reserve that slot. Look for **Резервацията е потвърдена.** and the slot under **Вашите резервации**. Sign out and sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.

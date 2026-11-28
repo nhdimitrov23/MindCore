@@ -186,8 +186,8 @@ The seed prompts for a demo password of at least 12 characters and creates the f
 After the database is configured and Flask is running, open [Dead Air](http://127.0.0.1:8000/). Use the demo login password chosen during seeding.
 
 1. Sign in as `sponsor@dead-air.example` and note the fund balance and funded booking count.
-2. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot with type **Финансиран**.
-3. Sign out, sign in as `person@dead-air.example`, and reserve the slot. Check **Вашите резервации** for the confirmation and the proposed €1 platform fee.
+2. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot with type **Финансиран**. The page shows **Часът е публикуван.**
+3. Sign out, sign in as `person@dead-air.example`, and find the same slot. Check the proposed €1 platform fee and the €40 covered by the fund. Reserve it and look for **Резервацията е потвърдена.** The slot appears under **Вашите резервации**.
 4. Sign back in as the sponsor. The fund should be €40 lower and the funded count one higher. A fresh demo fund goes from €400 to €360 on its first sponsored booking.
 
 The [approved specification](docs/SPEC.md#scope) lists the four prices. Standard, reduced, and donated bookings leave sponsor totals as they were. Sponsored slots display an unavailable message when the fund cannot cover the specialist payment.

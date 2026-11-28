@@ -3,9 +3,11 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-      <h1>Проверете действието</h1>
-      <p role="alert">{{ message }}</p>
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+      </header>
+      <h1 id="main-content" tabindex="-1">Проверете действието</h1>
+      <p class="form-error" role="alert">{{ message }}</p>
       {% if code == 401 %}
         <a class="action" href="{{ url_for('auth.login') }}">Вход</a>
       {% else %}

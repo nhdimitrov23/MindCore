@@ -23,3 +23,5 @@ window.addEventListener("pageshow", () => {
     }
   }
 });
+
+document.querySelector("[data-confirmation]")?.focus();

@@ -64,7 +64,7 @@ class MilestoneTwoTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(2, "Демо специалист", "specialist")),
             patch("backend.slots.get_specialist_slots", return_value=[]),
-            patch("backend.slots.create_slot", side_effect=[1, None]) as publish,
+            patch("backend.slots.create_slot", side_effect=[1, None, 1, None]) as publish,
         ):
             token = form_token(self.client.get("/slots"))
             data = {"csrf_token": token, "starts_at": start, "ends_at": start}
@@ -72,22 +72,40 @@ class MilestoneTwoTests(unittest.TestCase):
             publish.assert_not_called()
             data["ends_at"] = end
             self.assertEqual(self.client.post("/slots", data=data).status_code, 303)
-            self.assertEqual(self.client.post("/slots", data=data).status_code, 409)
+            self.assertIn("Часът е публикуван.", self.client.get("/slots").get_data(as_text=True))
+            rejected = self.client.post("/slots", data=data)
+            self.assertEqual(rejected.status_code, 409)
+            self.assertNotIn("Часът е публикуван.", rejected.get_data(as_text=True))
+            self.assertNotIn("Часът е публикуван.", self.client.get("/slots").get_data(as_text=True))
+            self.assertEqual(self.client.post("/slots", data=data).status_code, 303)
+            failed_retry = self.client.post("/slots", data=data)
+            self.assertEqual(failed_retry.status_code, 409)
+            self.assertNotIn("Часът е публикуван.", failed_retry.get_data(as_text=True))
+            self.assertNotIn("Часът е публикуван.", self.client.get("/slots").get_data(as_text=True))
         self.assertEqual(publish.call_args.args[0], 2)
 
     def test_reservation_only_uses_the_signed_in_person_and_rejects_a_repeat(self):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
             patch("backend.slots.get_person_slots", return_value=([], [])),
-            patch("backend.slots.reserve_slot", side_effect=[4, None]) as reserve,
+            patch("backend.slots.reserve_slot", side_effect=[4, None, 4, None]) as reserve,
         ):
             dashboard = self.client.get("/slots")
             self.assertIn("В момента няма свободни часове.", dashboard.get_data(as_text=True))
             token = form_token(dashboard)
             data = {"csrf_token": token, "person_id": "999"}
             self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)
-            self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 409)
-        self.assertEqual([call.args for call in reserve.call_args_list], [(3, 1), (3, 1)])
+            self.assertIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
+            rejected = self.client.post("/slots/1/reserve", data=data)
+            self.assertEqual(rejected.status_code, 409)
+            self.assertNotIn("Резервацията е потвърдена.", rejected.get_data(as_text=True))
+            self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
+            self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)
+            failed_retry = self.client.post("/slots/1/reserve", data=data)
+            self.assertEqual(failed_retry.status_code, 409)
+            self.assertNotIn("Резервацията е потвърдена.", failed_retry.get_data(as_text=True))
+            self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
+        self.assertEqual([call.args for call in reserve.call_args_list], [(3, 1)] * 4)
 
     def test_password_verification_preserves_the_existing_scrypt_format(self):
         password = secrets.token_urlsafe(18)

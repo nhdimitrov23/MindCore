@@ -6,9 +6,11 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+      </header>
       <div class="login-layout">
-        <section aria-labelledby="login-heading">
+        <section id="main-content" tabindex="-1" aria-labelledby="login-heading">
           <h1 id="login-heading">Вход</h1>
           <p>Симулация с измислени профили.</p>
           {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
@@ -18,7 +20,7 @@
             <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
             <label for="password">Парола</label>
             <input id="password" name="password" type="password" autocomplete="current-password" required>
-            <button class="action" type="submit">Вход</button>
+            <button class="action action-primary" type="submit">Вход</button>
             <span class="form-status" role="status"></span>
           </form>
         </section>
