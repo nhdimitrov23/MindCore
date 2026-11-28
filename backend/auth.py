@@ -202,7 +202,7 @@ def render_login(error=None, email="", status=200):
 
 def create_account(email, password, role):
     password_hash = db.hash_password(password)
-    display_name, status = ("Терапевт", "pending") if role == "specialist" else ("Участник", "active")
+    display_name, status = ("Специалист", "pending") if role == "specialist" else ("Участник", "active")
     with db.connect() as connection:
         account = connection.execute(
             """
@@ -365,7 +365,8 @@ def login():
         return render_login("Невалиден имейл или парола.", email=fields.email, status=401)
 
     session.clear()
-    filters = {key: request.args[key] for key in ("day", "kind", "specialist") if key in request.args}
+    filter_keys = ("day", "kind", "specialist", "time", "other_than")
+    filters = {key: request.args[key] for key in filter_keys if key in request.args}
     response = redirect(url_for("slots.dashboard", **filters), code=303)
     response.set_cookie(
         COOKIE_NAME,

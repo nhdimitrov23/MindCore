@@ -49,7 +49,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         )
         self.assertEqual(response.status_code, 303)
         with db.connect() as connection:
-            return connection.execute("SELECT id FROM slots WHERE starts_at = %s", (start,)).fetchone()[0]
+            return connection.execute("SELECT id FROM slots WHERE starts_at = %s ORDER BY id DESC LIMIT 1", (start,)).fetchone()[0]
 
     def reserve(self, client, slot_id):
         return client.post(
@@ -264,6 +264,82 @@ class MilestoneThreeTests(DatabaseTestCase):
                     "DELETE FROM accounts WHERE role = 'sponsor' AND email <> %s",
                     (db.DEMO_SPONSOR_EMAIL,),
                 )
+
+    def test_participant_can_find_and_book_a_therapist_at_a_specific_time(self):
+        specialist = self.login("specialist")
+        exact = self.publish(specialist, "reduced")
+        other = self.publish(specialist, "reduced", offset=1)
+        day = self.start.date().isoformat()
+        query = urlencode({"day": day, "time": self.start.strftime("%H:%M")})
+        participant = self.login("person")
+        page = participant.get(f"/slots?{query}").get_data(as_text=True)
+        self.assertIn(f"/slots/{exact}/reserve", page)
+        self.assertNotIn(f"/slots/{other}/reserve", page)
+        self.assertIn("Намерете и запазете час", page)
+        with db.connect() as connection:
+            first_specialist = connection.execute(
+                "SELECT specialist_id FROM slots WHERE id = %s", (exact,)
+            ).fetchone()[0]
+            alternate_id = connection.execute(
+                """
+                INSERT INTO accounts (email, display_name, role, password_hash)
+                SELECT 'alternate@dead-air.example', 'Друг терапевт', role, password_hash
+                FROM accounts WHERE id = %s RETURNING id
+                """,
+                (first_specialist,),
+            ).fetchone()[0]
+            alternate = connection.execute(
+                """
+                INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
+                SELECT %s, starts_at, ends_at, kind FROM slots WHERE id = %s RETURNING id
+                """,
+                (alternate_id, exact),
+            ).fetchone()[0]
+        try:
+            selected = participant.get(f"/slots?{query}&specialist={first_specialist}").get_data(as_text=True)
+            self.assertIn(f"/schedule-requests/therapists/{first_specialist}?", selected)
+            self.assertIn(f"other_than={first_specialist}", selected)
+            self.assertNotIn(f"/slots/{alternate}/reserve", selected)
+            others = participant.get(f"/slots?{query}&other_than={first_specialist}").get_data(as_text=True)
+            self.assertIn(f"/slots/{alternate}/reserve", others)
+            self.assertNotIn(f"/slots/{exact}/reserve", others)
+            foreign_cancel = specialist.post(f"/slots/{alternate}/cancel", data={
+                "csrf_token": form_token(specialist.get("/slots")), "confirmed": "yes",
+            })
+            self.assertEqual(foreign_cancel.status_code, 404)
+        finally:
+            with db.connect() as connection:
+                connection.execute("DELETE FROM slots WHERE id = %s", (alternate,))
+                connection.execute("DELETE FROM accounts WHERE id = %s", (alternate_id,))
+        self.assertEqual(participant.get("/slots?time=25:00").status_code, 400)
+        self.assertEqual(self.reserve(participant, exact).status_code, 303)
+        page = specialist.get("/slots").get_data(as_text=True)
+        self.assertIn("Участник", page)
+        self.assertIn(self.start.strftime("%d.%m.%Y, %H:%M UTC"), page)
+
+    def test_therapist_cancellation_preserves_booking_and_refunds_once(self):
+        therapist = self.login("specialist")
+        participant = self.login("person")
+        sponsor = self.login("sponsor")
+        slot_id = self.publish(therapist, "sponsored")
+        self.assertEqual(self.reserve(participant, slot_id).status_code, 303)
+        cancel = f"/slots/{slot_id}/cancel"
+        self.assertEqual(participant.post(cancel).status_code, 403)
+        self.assertEqual(therapist.post(cancel).status_code, 400)
+        fields = {
+            "csrf_token": form_token(therapist.get("/slots")),
+            "confirmed": "yes",
+        }
+        self.assertEqual(therapist.post(cancel, data=fields).status_code, 303)
+        self.assertEqual(therapist.post(cancel, data=fields).status_code, 409)
+        page = participant.get("/slots").get_data(as_text=True)
+        self.assertIn("Отменен от специалиста", page)
+        self.assertNotIn(f"/slots/{slot_id}/reserve", page)
+        self.assertRegex(sponsor.get("/slots").get_data(as_text=True),
+                         r"<dt>Наличност във фонда</dt>\s*<dd>400 €</dd>")
+        self.assertEqual(self.totals(), (40_000, 1, 4000, 1))
+        self.assertEqual(self.reserve(participant, slot_id).status_code, 409)
+        self.assertNotEqual(self.publish(therapist, "standard"), slot_id)
 
     def test_two_requests_for_one_sponsored_slot_only_debit_once(self):
         slot_id = self.publish(self.login("specialist"), "sponsored")

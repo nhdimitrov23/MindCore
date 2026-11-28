@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Заявки за час · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+      </header>
+
+      {% if specialist_id is defined %}
+        <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="request-heading">
+          <h1 id="request-heading">Заявете друг час</h1>
+          <p>Изберете удобен час за среща с {{ specialist_name }}. Ако специалистът предложи час, ще можете да го резервирате.</p>
+        </section>
+        <section class="workspace-section workspace-panel" aria-labelledby="preferred-heading">
+          <h2 id="preferred-heading">Предпочитан час</h2>
+          {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+          <form class="form-stack" method="post" action="{{ url_for('scheduling.request_time', specialist_id=specialist_id) }}" data-pending-message="Зареждане…">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="preferred_at">Предпочитани дата и час (UTC)</label>
+            <input id="preferred_at" name="preferred_at" type="datetime-local" value="{{ preferred_at }}" required>
+            <div class="filter-actions">
+              <button class="action action-primary" type="submit" name="action" value="request">Изпратете заявка</button>
+              <button class="action action-secondary" type="submit" name="action" value="availability">Проверете други специалисти</button>
+            </div>
+            <span class="form-status" role="status"></span>
+          </form>
+          <p><a href="{{ url_for('scheduling.index') }}">Към вашите заявки</a></p>
+        </section>
+      {% else %}
+        {% set states = {
+          'pending': 'Очаква отговор', 'offered': 'Предложен час', 'declined': 'Отклонена',
+          'expired': 'Изтекла', 'booked': 'Резервиран', 'unavailable': 'Вече не е налична',
+        } %}
+        <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="requests-heading">
+          <h1 id="requests-heading">Заявки за час</h1>
+          {% if account.role == 'specialist' %}
+            <p>Прегледайте заявките и предложете свободен час от таблото си.</p>
+          {% else %}
+            <p>Вижте отговорите на специалистите и резервирайте удобен за вас предложен час.</p>
+          {% endif %}
+        </section>
+        <section class="workspace-section workspace-panel" aria-labelledby="request-list-heading">
+          <h2 id="request-list-heading">Вашите заявки</h2>
+          {% if requests %}
+            <ul class="slot-list">
+              {% for item in requests %}
+                <li>
+                  <div class="slot-content">
+                    <strong class="slot-kind">{{ item.person if account.role == 'specialist' else item.therapist }}</strong>
+                    <p class="slot-time">Предпочитан час {{ item.preferred_at|slot_time }}</p>
+                    <p class="slot-state">{{ states[item.state] }}</p>
+                    {% if item.offered_at %}
+                      {% set rates = booking_types[item.kind] %}
+                      <p class="slot-time">{{ item.offered_at|slot_time }} · {{ rates.label }}</p>
+                      <p class="slot-prices">{{ rates.person_cents|euro }} за участника (примерна цена)</p>
+                    {% endif %}
+                    {% if account.role == 'person' %}
+                      {% if item.state == 'offered' %}
+                        <p><a class="action action-primary" href="{{ url_for('slots.dashboard', specialist=item.specialist_id, _anchor='available-heading', **item.offer_filters) }}">Към резервацията</a></p>
+                      {% endif %}
+                      {% if item.can_compare and item.state != 'booked' %}
+                        <p><a href="{{ url_for('slots.dashboard', other_than=item.specialist_id, _anchor='available-heading', **item.preferred_filters) }}">Проверете други специалисти</a></p>
+                      {% endif %}
+                    {% endif %}
+                  </div>
+                  {% if account.role == 'specialist' and item.state == 'pending' %}
+                    <div class="form-stack">
+                      {% if offer_slots %}
+                        <form class="form-stack" method="post" action="{{ url_for('scheduling.respond', request_id=item.id) }}" data-pending-message="Изпращане…">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                          <input type="hidden" name="decision" value="offer">
+                          <label for="offer-{{ item.id }}">Свободен час за {{ item.person }}</label>
+                          <select id="offer-{{ item.id }}" name="slot_id" required>
+                            <option value="">Изберете час</option>
+                            {% for slot in offer_slots %}
+                              <option value="{{ slot.id }}">{{ slot.starts_at|slot_time }} · {{ booking_types[slot.kind].label }}</option>
+                            {% endfor %}
+                          </select>
+                          <button class="action action-primary" type="submit">Предложете часа</button>
+                          <span class="form-status" role="status"></span>
+                        </form>
+                      {% endif %}
+                      <a href="{{ url_for('slots.dashboard', _anchor='publish-heading') }}">Публикувайте час</a>
+                      <form method="post" action="{{ url_for('scheduling.respond', request_id=item.id) }}" data-pending-message="Отклоняване…">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="decision" value="decline">
+                        <button class="action action-secondary" type="submit" aria-label="Отклонете заявката на {{ item.person }} за {{ item.preferred_at|slot_time }}">Отклонете заявката</button>
+                        <span class="form-status" role="status"></span>
+                      </form>
+                    </div>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">Все още няма заявки за час.</p>
+            {% if account.role == 'person' %}
+              <p><a href="{{ url_for('slots.dashboard') }}">Разгледайте специалистите и свободните им часове</a></p>
+            {% endif %}
+          {% endif %}
+        </section>
+      {% endif %}
+    </div>
+  </main>
+{% endblock %}

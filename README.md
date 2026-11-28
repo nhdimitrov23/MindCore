@@ -224,7 +224,7 @@ python -m pip install -r backend/requirements.txt
 python -m pip check
 ```
 
-Compose uses `.env` when resolving its configuration. Export `DATABASE_URL` separately in the terminal running Flask. The following commands read the unquoted `DATABASE_URL=...` line from your restored file without displaying the URL.
+Compose and Dead Air read the project’s `.env` file. An exported `DATABASE_URL` overrides the value in the file. The following optional commands export the unquoted `DATABASE_URL=...` line from the file without displaying it.
 
 **Bash or zsh**
 
@@ -254,7 +254,7 @@ python -m backend.db migrate
 
 ### Set up the demo account password
 
-On a fresh database, run this in the same activated terminal with `DATABASE_URL` exported:
+On a fresh database, run this from the activated environment:
 
 ```text
 python -m backend.db seed
@@ -290,15 +290,15 @@ python -m flask --app backend.main run --host 127.0.0.1 --port 8000
 
 The homepage links to sign-in, registration, session types, the therapist map, and volunteering. Adults can register as participants or therapists. Participants edit their profile from their dashboard. Therapists complete their profile and wait for administrator approval before publishing. Existing sample accounts can still sign in.
 
-Approved therapists who share a public office address appear in the directory. Adding coordinates places a pin on the interactive map. The interactive map loads on request and uses Leaflet and OpenStreetMap. The address list works without the map tiles. [Leaflet installation](https://leafletjs.com/download) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
+Approved therapists appear in the directory. Therapists can place a pin for their public office in the profile map. The public directory also supports therapists without a physical office. The interactive map loads on request and uses Leaflet and OpenStreetMap. The address list works without the map tiles. [Leaflet installation](https://leafletjs.com/download) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
 
-Administrators can review therapist and volunteer applications, see upcoming bookings, create sponsor accounts and adjust their simulated budgets. Removing an account revokes access and keeps any linked history. Participants and therapists can open a private scheduling conversation from a shared booking.
+Administrators can review therapist and volunteer applications, see upcoming bookings, create sponsor accounts and adjust their simulated budgets. Removing an account revokes access and keeps any linked history. Participants can find and book an appointment by therapist, UTC date, start time and booking type. They can ask one therapist for a new time or check others at the same time. A therapist can propose a published slot for the participant to book. Therapists see who booked and when, and can cancel before the start. The participant sees the cancellation on their dashboard, and sponsor funds reserved for the appointment are restored. Participants and therapists can open a private scheduling conversation from a shared booking.
 
 Open [Dead Air](http://127.0.0.1:8000/) and check [the health endpoint](http://127.0.0.1:8000/health) for `{"status":"ok"}`. Sign in with a seeded profile to confirm that Flask can also reach PostgreSQL. Press **Ctrl+C** to stop Flask. On future runs, start Docker and `db`, activate the virtual environment, export the URL, and start Flask again.
 
 ## 6. Verify the app and rehearse the demo
 
-Run the full test suite from the activated environment with PostgreSQL running and `DATABASE_URL` exported. The database tests create and clean up disposable schemas.
+Run the full test suite from the activated environment with PostgreSQL running and `DATABASE_URL` available in `.env` or the shell. The database tests create and clean up disposable schemas.
 
 ```text
 python -m unittest discover -s backend -v

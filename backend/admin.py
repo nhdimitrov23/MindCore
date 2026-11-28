@@ -116,7 +116,7 @@ def render_dashboard(error=None, status=200):
             FROM bookings AS b
             JOIN slots AS s ON s.id = b.slot_id
             JOIN accounts AS a ON a.id = s.specialist_id
-            WHERE s.starts_at > now()
+            WHERE s.starts_at > now() AND s.cancelled_at IS NULL
             ORDER BY s.starts_at, b.id
             """
         ).fetchall()

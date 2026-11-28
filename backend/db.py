@@ -10,6 +10,7 @@ from pathlib import Path
 import psycopg
 
 MIGRATIONS = Path(__file__).with_name("migrations")
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 DEMO_SPONSOR_EMAIL = "sponsor@dead-air.example"
 DEMO_ACCOUNTS = (
     ("person@dead-air.example", "Участник", "person"),
@@ -24,12 +25,27 @@ class DatabaseConfigurationError(ValueError):
     """The configured database connection does not meet the app's requirements."""
 
 
+def get_database_url():
+    dsn = os.environ.get("DATABASE_URL", "").strip()
+    if dsn:
+        return dsn
+
+    try:
+        with ENV_FILE.open(encoding="utf-8-sig") as env_file:
+            for line in env_file:
+                name, _, value = line.partition("=")
+                if name.strip() == "DATABASE_URL" and value.strip():
+                    return value.strip()
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError):
+        raise DatabaseConfigurationError("Could not read DATABASE_URL from the project .env.") from None
+    raise DatabaseConfigurationError("Set DATABASE_URL for the dedicated application role.")
+
+
 def connect():
     """Open a connection using the application role's DATABASE_URL."""
-    dsn = os.environ.get("DATABASE_URL", "").strip()
-    if not dsn:
-        raise DatabaseConfigurationError("Set DATABASE_URL for the dedicated application role.")
-    connection = psycopg.connect(dsn, connect_timeout=5)
+    connection = psycopg.connect(get_database_url(), connect_timeout=5)
     try:
         with connection.transaction():
             identity = connection.execute(

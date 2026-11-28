@@ -14,6 +14,11 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 - Run the database migrations before starting the updated app. To create a separate admin login, run `python -m backend.db create-admin <email>` in your terminal and choose the password at the prompts.
 - Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment and a booking conversation with fictional details.
 
+## Booking and availability
+
+- Participants can book from the availability search, filter by therapist and time, request another time, and check other therapists for the same start. Therapists can offer an open slot in response, and the participant decides whether to book it.
+- Specialists land on the Hours tab, where approved accounts see who booked, when, and can cancel an upcoming slot. The separate Profile tab contains account details and the office map. Cancelling preserves the reservation history and atomically returns simulated funding. Migration 010 normalizes specialist role aliases and default names, preserving profile names and approval status.
+
 ## Works and verified
 
 - All 24 tests passed with PostgreSQL 18.7. They cover missing and mismatched CSRF tokens, session expiry and replacement, role checks, UTC filtering, competing reservations and debits, and rollback after a failed ledger insert.
@@ -30,7 +35,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 ## Exact next task
 
 1. On the next computer, switch to its own clone on `main` and pull after these docs are shared. Follow the [platform setup](../README.md#2-install-and-start-docker). Place the backed-up `.env` beside `compose.yaml` and start one `db` service. Expected results are a healthy container and an app login as `dead_air_app`.
-2. Set up the Python environment and export the URL. Migrate the database, then run `python -m backend.db seed` on a fresh volume and choose a shared demo sign-in password at the prompt. Start Flask, check `/health`, and sign in with a fictional account. The backup carries settings. The database volume, accounts, bookings, and fund are local to each computer.
+2. Set up the Python environment and confirm the project’s .env includes DATABASE_URL. Migrate the database, then run `python -m backend.db seed` on a fresh volume and choose a shared demo sign-in password at the prompt. Start Flask, check `/health`, and sign in with a fictional account. The backup carries settings. The database volume, accounts, bookings, and fund are local to each computer.
 3. Use the [jury walkthrough](../README.md#jury-rehearsal-on-arch-linux) and the [claims ledger](CLAIMS.md). Check the current fund balance, rehearse one new sponsored booking, and record a backup run with fictional accounts.
 
 ## Decisions made since the last handoff
@@ -40,7 +45,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 ## Environment
 
 - Use Git, Python 3.14, and Docker Compose 2.23.1 or newer. On Linux use Docker Engine and the Compose CLI. On macOS and Windows use Docker Desktop. Arch verification used Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. See the [README](../README.md).
-- The environment variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Export `DATABASE_URL` in the terminal that runs Flask. Set a local demo sign-in password when seeding new fictional accounts.
+- The environment variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Flask reads `DATABASE_URL` from the project’s `.env`. Export it in the terminal only to override the file. Set a local demo sign-in password when seeding new fictional accounts.
 - With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest discover -s backend -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state

@@ -108,6 +108,7 @@ class MilestoneTwoTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
             patch("backend.slots.get_person_slots", return_value=([], [])),
+            patch("backend.slots.get_therapists", return_value=[]),
             patch("backend.slots.reserve_slot", side_effect=[4, None, 4, None]) as reserve,
         ):
             dashboard = self.client.get("/slots")

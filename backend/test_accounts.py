@@ -1,5 +1,6 @@
 import secrets
 import unittest
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -26,12 +27,46 @@ class AccountTests(unittest.TestCase):
         self.assertEqual((response.status_code, response.location), (303, "/login"))
         parameters = connection.execute.call_args.args[1]
         self.assertEqual(parameters[::2], ("therapist@dead-air.example", "specialist", "pending"))
+        self.assertEqual(parameters[1], "Специалист")
+
+    def test_pending_specialist_lands_on_hours_and_can_open_the_profile_tab(self):
+        account = auth.Account(2, "Специалист", "specialist", "pending")
+        with (
+            patch("backend.auth.current_account", return_value=account),
+            patch("backend.auth.get_profile", return_value={}),
+        ):
+            hours = self.client.get("/slots")
+            profile = self.client.get("/account")
+        self.assertEqual((hours.status_code, profile.status_code), (200, 200))
+        hours_page, profile_page = (response.get_data(as_text=True) for response in (hours, profile))
+        self.assertIn('href="/slots" aria-current="page">Часове</a>', hours_page)
+        self.assertIn('href="/account">Профил</a>', hours_page)
+        self.assertIn("след одобрение", hours_page)
+        self.assertNotIn('class="form-stack publish-form"', hours_page)
+        self.assertNotIn('id="office-map"', hours_page)
+        self.assertIn('href="/account" aria-current="page">Профил</a>', profile_page)
+        self.assertIn('href="/slots">Часове</a>', profile_page)
+        self.assertIn('id="office-map"', profile_page)
 
     def test_pending_specialist_cannot_publish(self):
         with patch("backend.auth.current_account", return_value=SimpleNamespace(
             id=2, display_name="Демо терапевт", role="specialist", status="pending"
         )):
             self.assertEqual(self.client.post("/slots").status_code, 403)
+
+    def test_specialist_profile_passes_saved_pin_to_the_map_picker(self):
+        with (
+            patch("backend.auth.current_account", return_value=auth.Account(2, "Демо терапевт", "specialist")),
+            patch("backend.auth.get_profile", return_value={
+                "city": "Демо град", "office_address": "Демо адрес", "qualification": "Демо квалификация",
+                "latitude": Decimal("0.00000"), "longitude": Decimal("25.12345"),
+            }),
+        ):
+            response = self.client.get("/account")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertRegex(page, r'<input type="hidden" id="latitude" name="latitude"\s+value="0\.00000"')
+        self.assertRegex(page, r'<input type="hidden" id="longitude" name="longitude"\s+value="25\.12345"')
 
     def test_specialist_profile_requires_a_coordinate_pair(self):
         with patch("backend.auth.current_account", return_value=SimpleNamespace(

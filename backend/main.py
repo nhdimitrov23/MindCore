@@ -7,7 +7,7 @@ from flask import Flask, render_template
 from pydantic import BaseModel
 from werkzeug.exceptions import HTTPException
 
-from backend import admin, auth, community, db, slots
+from backend import admin, auth, community, db, scheduling, slots
 
 
 class HealthResponse(BaseModel):
@@ -25,6 +25,7 @@ app.register_blueprint(auth.routes)
 app.register_blueprint(slots.routes)
 app.register_blueprint(admin.routes)
 app.register_blueprint(community.routes)
+app.register_blueprint(scheduling.routes)
 app.add_template_global(auth.csrf_token)
 
 

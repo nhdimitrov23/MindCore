@@ -601,6 +601,32 @@ a {
   text-underline-offset: 0.2em;
 }
 
+.workspace-tabs {
+  border-block-end: 1px solid #bdbab4;
+  gap: 0.5rem;
+  padding-block: 1rem 0.65rem;
+}
+
+.workspace-tabs a {
+  border-radius: 0.25rem;
+  font-weight: 650;
+  padding: 0.6rem 0.9rem;
+  text-decoration: none;
+}
+
+.workspace-tabs a:hover {
+  text-decoration: underline;
+}
+
+.workspace-tabs a[aria-current="page"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.workspace-tabs a:focus-visible {
+  outline-color: var(--ink);
+}
+
 .slot-booked {
   display: grid;
   gap: 0.45rem;
@@ -623,7 +649,8 @@ a {
   margin: 0;
 }
 
-#therapist-map {
+#therapist-map,
+#office-map {
   background: var(--paper);
   border: 1px solid #625e58;
   block-size: clamp(17rem, 55vw, 30rem);
@@ -632,14 +659,40 @@ a {
 }
 
 #therapist-map:focus,
+#office-map:focus,
 .admin-table-wrap:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
 
+#office-map {
+  position: relative;
+}
+
+#office-map::after {
+  background: #c6ff3d55;
+  block-size: 1.15rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--paper);
+  content: "";
+  inline-size: 1.15rem;
+  inset: 50% auto auto 50%;
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 700;
+}
+
 #load-therapist-map[hidden],
 #therapist-map[hidden],
-#therapist-map-status:empty {
+#therapist-map-status:empty,
+#load-office-map[hidden],
+#office-map[hidden],
+.office-map-actions[hidden],
+#clear-office-pin[hidden],
+#office-map-status:empty,
+#office-pin-status:empty {
   display: none;
 }
 

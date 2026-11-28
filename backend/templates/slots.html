@@ -15,16 +15,56 @@
     <p class="coverage-note"><strong>Фондът покрива {{ specialist_cents|euro }} за специалиста.</strong> Отделната такса на участника е за платформата.</p>
   {% endif %}
 {% endmacro %}
+{% macro therapist_slot_list(items, empty_text, booking_types) %}
+  {% if items %}
+    <ul class="slot-list">
+      {% for slot in items %}
+        <li>
+          <div class="slot-content">
+            <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
+            <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+            {% if slot.booking_id %}<p>Резервирал участник: <strong>{{ slot.participant }}</strong> · № {{ slot.booking_id }}</p>{% endif %}
+          </div>
+          <div class="slot-booked">
+            <strong class="slot-state">{% if slot.cancelled_at %}Отменен{% elif slot.booking_id %}Резервиран{% else %}Свободен{% endif %}</strong>
+            {% if slot.booking_id %}
+              <a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>
+            {% endif %}
+            {% if not slot.cancelled_at %}
+              <details class="admin-details">
+                <summary class="action action-secondary">Отменете часа</summary>
+                <form class="form-stack" method="post" action="{{ url_for('slots.cancel', slot_id=slot.id) }}" data-pending-message="Отмяна на часа…">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <label class="form-check">
+                    <input type="checkbox" name="confirmed" value="yes" required>
+                    Потвърждавам отмяната
+                  </label>
+                  {% if slot.booking_id %}<p>Участникът ще види отмяната в резервациите си.</p>{% endif %}
+                  <button class="action action-secondary" type="submit">Потвърдете отмяната</button>
+                  <span class="form-status" role="status"></span>
+                </form>
+              </details>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty-state">{{ empty_text }}</p>
+  {% endif %}
+{% endmacro %}
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
       <header class="workspace-header">
         <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        {% if account.role in ("person", "specialist") %}
+        {% if account.role == "person" or (account.role == "specialist" and account.status == "active") %}
           <nav class="dashboard-links" aria-label="Управление на профила">
-            <a href="{{ url_for('auth.account') }}">Профил</a>
+            {% if account.role == "person" %}<a href="{{ url_for('auth.account') }}">Профил</a>{% endif %}
             <a href="{{ url_for('community.chat_list') }}">Съобщения</a>
+            <a href="{{ url_for('scheduling.index') }}">Заявки за час</a>
             {% if account.role == "person" %}
+              <a href="#available-heading">Запазете час</a>
               <a href="{{ url_for('slots.therapist_map') }}">Карта</a>
               <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
             {% endif %}
@@ -36,10 +76,20 @@
           <span class="form-status" role="status"></span>
         </form>
       </header>
+      {% if account.role == "specialist" %}
+        {% set specialist_section = "hours" %}
+        {% include "specialist_tabs.html" %}
+      {% endif %}
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>{% if account.role == "specialist" %}Табло на терапевта{% elif account.role == "person" %}Вашите часове{% else %}Табло на спонсора{% endif %}</h1>
+        <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}Табло на спонсора{% endif %}</h1>
         <p>{{ account.display_name }}</p>
+        {% if account.role == "person" %}
+          <p class="dashboard-links">
+            <a class="action action-primary" href="#available-heading">Намерете и запазете час</a>
+            <a href="#reservations-heading">Моите резервации</a>
+          </p>
+        {% endif %}
         <p>Сумите са примерни. През платформата не се извършват плащания.</p>
       </div>
       {% if request.method == "GET" %}
@@ -52,54 +102,43 @@
         <div class="dashboard-grid">
           <section class="workspace-section workspace-panel" aria-labelledby="publish-heading">
             <h2 id="publish-heading">Публикуване на час</h2>
-            {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-            <form class="form-stack publish-form" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <label for="kind">Вид на часа</label>
-              <select id="kind" name="kind" required>
-                {% for kind, rates in booking_types.items() %}
-                  <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
-                {% endfor %}
-              </select>
-              <div class="field-grid">
-                <div>
-                  <label for="starts_at">Начало (UTC)</label>
-                  <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
-                </div>
-                <div>
-                  <label for="ends_at">Край (UTC)</label>
-                  <input id="ends_at" name="ends_at" type="datetime-local" value="{{ values.get('ends_at', '') }}" required>
-                </div>
-              </div>
-              <button class="action action-primary" type="submit">Публикувайте часа</button>
-              <span class="form-status" role="status"></span>
-            </form>
-          </section>
-          <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
-            <h2 id="published-heading">Публикувани часове</h2>
-            {% if slots %}
-              <ul class="slot-list">
-                {% for slot in slots %}
-                  <li>
-                    <div class="slot-content">
-                      <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
-                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                    </div>
-                    {% if slot.booking_id %}
-                      <div class="slot-booked">
-                        <strong class="slot-state">Резервиран</strong>
-                        <p>{{ slot.participant }}</p>
-                        <a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>
-                      </div>
-                    {% else %}
-                      <strong class="slot-state">Свободен</strong>
-                    {% endif %}
-                  </li>
-                {% endfor %}
-              </ul>
+            {% if account.status == "pending" %}
+              <p class="empty-state">Можете да публикувате часове след одобрение от администратор.</p>
+              <a class="action action-primary" href="{{ url_for('auth.account') }}">Към профила за одобрение</a>
             {% else %}
-              <p class="empty-state">Все още няма публикувани бъдещи часове.</p>
+              {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+              <form class="form-stack publish-form" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="kind">Вид на часа</label>
+                <select id="kind" name="kind" required>
+                  {% for kind, rates in booking_types.items() %}
+                    <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
+                  {% endfor %}
+                </select>
+                <div class="field-grid">
+                  <div>
+                    <label for="starts_at">Начало (UTC)</label>
+                    <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
+                  </div>
+                  <div>
+                    <label for="ends_at">Край (UTC)</label>
+                    <input id="ends_at" name="ends_at" type="datetime-local" value="{{ values.get('ends_at', '') }}" required>
+                  </div>
+                </div>
+                <button class="action action-primary" type="submit">Публикувайте часа</button>
+                <span class="form-status" role="status"></span>
+              </form>
             {% endif %}
+          </section>
+          <section class="workspace-section workspace-panel" aria-labelledby="booked-heading">
+            <h2 id="booked-heading">Предстоящи резервации</h2>
+            {{ therapist_slot_list(slots|selectattr("booking_id")|list, "Все още нямате предстоящи резервации.", booking_types) }}
+          </section>
+        </div>
+        <div class="dashboard-grid workspace-section">
+          <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
+            <h2 id="published-heading">Свободни и отменени часове</h2>
+            {{ therapist_slot_list(slots|rejectattr("booking_id")|list, "Все още няма публикувани бъдещи часове.", booking_types) }}
           </section>
         </div>
 
@@ -108,14 +147,24 @@
           <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
             <h2 id="available-heading" tabindex="-1">Свободни часове</h2>
             <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='available-heading') }}" aria-label="Филтри за свободните часове">
-              {% if filter_values.specialist %}
-                <input type="hidden" name="specialist" value="{{ filter_values.specialist }}">
-                <p>Часове за избрания терапевт.</p>
+              {% if filter_values.other_than %}
+                <input type="hidden" name="other_than" value="{{ filter_values.other_than }}">
               {% endif %}
+              <label for="filter-specialist">Специалист</label>
+              <select id="filter-specialist" name="specialist">
+                <option value="">Всички специалисти</option>
+                {% for therapist in therapists if therapist.id != filter_values.other_than %}
+                  <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name }}{% if therapist.city %} · {{ therapist.city }}{% endif %}</option>
+                {% endfor %}
+              </select>
               <div class="field-grid">
                 <div>
                   <label for="filter-day">Дата (UTC)</label>
                   <input id="filter-day" type="date" name="day" value="{{ filter_values.get('day', '') }}">
+                </div>
+                <div>
+                  <label for="filter-time">Начален час (UTC)</label>
+                  <input id="filter-time" type="time" name="time" value="{{ filter_values.get('time', '') }}">
                 </div>
                 <div>
                   <label for="filter-kind">Вид на часа</label>
@@ -162,9 +211,15 @@
                 {% if filter_values %}Няма свободни часове за избраните филтри.{% else %}В момента няма свободни часове.{% endif %}
               </p>
             {% endif %}
+            {% if selected_therapist %}
+              <div class="dashboard-links">
+                <a href="{{ url_for('scheduling.request_time', specialist_id=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time')) }}">Поискайте друг час от {{ selected_therapist.display_name }}</a>
+                <a href="{{ url_for('slots.dashboard', other_than=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time'), kind=filter_values.get('kind'), _anchor='available-heading') }}">Проверете други специалисти</a>
+              </div>
+            {% endif %}
           </section>
           <section class="workspace-section workspace-panel" aria-labelledby="reservations-heading">
-            <h2 id="reservations-heading">Вашите резервации</h2>
+            <h2 id="reservations-heading" tabindex="-1">Вашите резервации</h2>
             {% if reservations %}
               <ul class="slot-list">
                 {% for slot in reservations %}
@@ -173,10 +228,23 @@
                       <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
                       <p class="slot-specialist">{{ slot.specialist }}</p>
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                      {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
+                      {% if slot.booking_id %}<p>Резервация № {{ slot.booking_id }}</p>{% endif %}
+                      {% if not slot.cancelled_at %}
+                        {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
+                      {% endif %}
                     </div>
                     <div class="slot-booked">
-                      <strong class="slot-state">Резервиран</strong>
+                      {% if slot.cancelled_at %}
+                        <strong class="slot-state">Отменен от специалиста</strong>
+                        {% if slot.specialist_status == "active" %}
+                          <a href="{{ url_for('scheduling.request_time', specialist_id=slot.specialist_id) }}">Поискайте нов час от специалиста</a>
+                        {% endif %}
+                        {% if slot.starts_at > now_utc %}
+                          <a href="{{ url_for('slots.dashboard', other_than=slot.specialist_id, day=slot.utc_day, time=slot.utc_time, _anchor='available-heading') }}">Проверете други специалисти по същото време</a>
+                        {% endif %}
+                      {% else %}
+                        <strong class="slot-state">Резервиран</strong>
+                      {% endif %}
                       {% if slot.booking_id %}<a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>{% endif %}
                     </div>
                   </li>

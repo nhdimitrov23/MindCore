@@ -73,10 +73,16 @@ class ReservationTarget(BaseModel):
     slot_id: int = Field(ge=1, le=2**63 - 1)
 
 
+class CancellationFields(BaseModel):
+    confirmed: Literal["yes"]
+
+
 class SlotFilters(BaseModel):
     day: date | None = None
     kind: BookingKind | None = None
     specialist: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    other_than: int | None = Field(default=None, ge=1, le=2**63 - 1)
 
     @field_validator("day", mode="before")
     @classmethod
@@ -95,9 +101,11 @@ def read_slot_filters():
             day=request.args.get("day") or None,
             kind=request.args.get("kind") or None,
             specialist=request.args.get("specialist") or None,
+            time=request.args.get("time") or None,
+            other_than=request.args.get("other_than") or None,
         )
     except ValidationError:
-        abort(400, "Изберете валидна дата (UTC), вид на часа или терапевт.")
+        abort(400, "Изберете валидни специалист, дата, начален час (UTC) и вид на часа.")
 
 
 @routes.app_template_filter("euro")
@@ -110,8 +118,8 @@ def get_specialist_slots(account_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             """
-            SELECT s.id, s.kind, s.starts_at, s.ends_at, b.id AS booking_id,
-                   person.display_name AS participant
+            SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at,
+                   b.id AS booking_id, person.display_name AS participant
             FROM slots AS s
             LEFT JOIN bookings AS b ON b.slot_id = s.id
             LEFT JOIN accounts AS person ON person.id = b.person_id
@@ -135,23 +143,32 @@ def get_person_slots(account_id, filters):
                    ) >= %(fund_cents)s) AS can_reserve
             FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
             WHERE a.role = 'specialist' AND a.status = 'active' AND s.starts_at > now()
+              AND s.cancelled_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
               AND (%(day)s::date IS NULL OR (s.starts_at AT TIME ZONE 'UTC')::date = %(day)s)
               AND (%(kind)s::text IS NULL OR s.kind = %(kind)s)
               AND (%(specialist)s::bigint IS NULL OR s.specialist_id = %(specialist)s)
-            ORDER BY s.starts_at
+              AND (%(other_than)s::bigint IS NULL OR s.specialist_id <> %(other_than)s)
+              AND (%(time)s::time IS NULL OR (date_trunc('minute', s.starts_at AT TIME ZONE 'UTC'))::time = %(time)s)
+            ORDER BY s.starts_at, s.id
             """,
             {
                 "fund_cents": BOOKING_TYPES["sponsored"].fund_cents,
                 "day": filters.day,
                 "kind": filters.kind,
                 "specialist": filters.specialist,
+                "other_than": filters.other_than,
+                "time": filters.time,
             },
         ).fetchall()
         reservations = cursor.execute(
             """
-            SELECT s.id, s.kind, s.starts_at, s.ends_at, a.display_name AS specialist,
-                   b.id AS booking_id, b.person_charge_cents, b.specialist_payment_cents
+            SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
+                   a.display_name AS specialist, a.status AS specialist_status,
+                   b.id AS booking_id, b.person_charge_cents,
+                   b.specialist_payment_cents,
+                   (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
+                   to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
             FROM bookings AS b
             JOIN slots AS s ON s.id = b.slot_id
             JOIN accounts AS a ON a.id = s.specialist_id
@@ -167,9 +184,13 @@ def get_sponsor_totals(account_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             """
-            SELECT f.balance_cents, count(e.booking_id) AS funded_count,
-                   COALESCE(sum(e.amount_cents), 0) AS funded_cents
-            FROM sponsor_funds AS f LEFT JOIN funding_entries AS e ON e.fund_id = f.id
+            SELECT f.balance_cents,
+                   count(s.id) FILTER (WHERE s.cancelled_at IS NULL) AS funded_count,
+                   COALESCE(sum(e.amount_cents) FILTER (WHERE s.cancelled_at IS NULL), 0) AS funded_cents
+            FROM sponsor_funds AS f
+            LEFT JOIN funding_entries AS e ON e.fund_id = f.id
+            LEFT JOIN bookings AS b ON b.id = e.booking_id
+            LEFT JOIN slots AS s ON s.id = b.slot_id
             WHERE f.sponsor_id = %s
             GROUP BY f.id
             """,
@@ -198,6 +219,7 @@ def create_slot(specialist_id, fields):
               AND NOT EXISTS (
                 SELECT 1 FROM slots
                 WHERE specialist_id = %s AND starts_at < %s AND ends_at > %s
+                  AND cancelled_at IS NULL
               )
             RETURNING id
             """,
@@ -268,6 +290,17 @@ def reserve_slot(person_id, slot_id):
         if participants != {person_id: "person", specialist_id: "specialist"}:
             return None
 
+        available = connection.execute(
+            """
+            SELECT id FROM slots
+            WHERE id = %s AND starts_at > clock_timestamp() AND cancelled_at IS NULL
+            FOR UPDATE
+            """,
+            (slot_id,),
+        ).fetchone()
+        if available is None:
+            return None
+
         rates = BOOKING_TYPES[kind]
         booking = connection.execute(
             """
@@ -286,16 +319,65 @@ def reserve_slot(person_id, slot_id):
             debit_sponsor_funds(connection, booking[0], rates.fund_cents)
         return booking[0]
 
+
+def cancel_slot(specialist_id, slot_id):
+    with db.connect() as connection:
+        owner = connection.execute(
+            "SELECT id FROM accounts WHERE id = %s AND role = 'specialist' AND status = 'active' FOR SHARE",
+            (specialist_id,),
+        ).fetchone()
+        if owner is None:
+            abort(403, "Този профил няма достъп до отмяна на часове.")
+
+        slot = connection.execute(
+            "SELECT id FROM slots WHERE id = %s AND specialist_id = %s FOR UPDATE",
+            (slot_id, specialist_id),
+        ).fetchone()
+        if slot is None:
+            abort(404, "Този час не съществува.")
+        cancelled = connection.execute(
+            """
+            UPDATE slots SET cancelled_at = clock_timestamp()
+            WHERE id = %s AND starts_at > clock_timestamp() AND cancelled_at IS NULL
+            RETURNING id
+            """,
+            (slot_id,),
+        ).fetchone()
+        if cancelled is None:
+            abort(409, "Часът вече е отменен или е започнал.")
+
+        # Keep the original entries for history. Lock funds in the same order as booking.
+        refunds = connection.execute(
+            """
+            SELECT f.id, e.amount_cents
+            FROM bookings AS b JOIN funding_entries AS e ON e.booking_id = b.id
+            JOIN sponsor_funds AS f ON f.id = e.fund_id
+            WHERE b.slot_id = %s
+            ORDER BY f.sponsor_id FOR UPDATE OF f
+            """,
+            (slot_id,),
+        ).fetchall()
+        for fund_id, amount in refunds:
+            connection.execute(
+                "UPDATE sponsor_funds SET balance_cents = balance_cents + %s WHERE id = %s",
+                (amount, fund_id),
+            )
+
+
 def render_dashboard(account, error=None, code=200, values=None):
     visible_slots, reservations = [], []
     fund = None
     filter_values = {}
-    if account.role == "specialist":
+    therapists = []
+    selected_therapist = None
+    if account.role == "specialist" and account.status == "active":
         visible_slots = get_specialist_slots(account.id)
     elif account.role == "person":
         filters = read_slot_filters()
         visible_slots, reservations = get_person_slots(account.id, filters)
         filter_values = filters.model_dump(mode="json", exclude_none=True)
+        therapists = get_therapists()
+        selected_therapist = next((item for item in therapists if item["id"] == filters.specialist), None)
     elif account.role == "sponsor":
         fund = get_sponsor_totals(account.id)
     return render_template(
@@ -306,6 +388,9 @@ def render_dashboard(account, error=None, code=200, values=None):
         booking_types=BOOKING_TYPES,
         fund=fund,
         filter_values=filter_values,
+        therapists=therapists,
+        selected_therapist=selected_therapist,
+        now_utc=datetime.now(UTC),
         error=error,
         values=values or {},
     ), code
@@ -325,8 +410,6 @@ def dashboard():
         return redirect(url_for("auth.login", **filters), code=303)
     if account.role == "admin":
         return redirect(url_for("admin.dashboard"), code=303)
-    if account.role == "specialist" and account.status == "pending":
-        return redirect(url_for("auth.account"), code=303)
     return render_dashboard(account)
 
 
@@ -343,28 +426,31 @@ def session_choices():
     )
 
 
-@routes.get("/therapists")
-def therapist_map():
+def get_therapists():
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        offices = cursor.execute(
+        return cursor.execute(
             """
             SELECT a.id, a.display_name, p.city, p.office_address, p.qualification,
                    p.latitude::float8 AS latitude, p.longitude::float8 AS longitude
-            FROM accounts AS a JOIN account_profiles AS p ON p.account_id = a.id
+            FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE a.role = 'specialist' AND a.status = 'active'
-              AND p.city <> '' AND p.office_address <> ''
-            ORDER BY p.city, a.display_name, a.id
+            ORDER BY a.display_name, p.city, a.id
             """
         ).fetchall()
+
+
+@routes.get("/therapists")
+def therapist_map():
+    offices = get_therapists()
     pins = [
         {
             "name": office["display_name"],
-            "address": f'{office["city"]}, {office["office_address"]}',
+            "address": ", ".join(filter(None, (office["city"], office["office_address"]))),
             "point": [office["latitude"], office["longitude"]],
             "url": url_for("slots.dashboard", specialist=office["id"]),
         }
         for office in offices
-        if office["latitude"] is not None
+        if office["office_address"] and office["latitude"] is not None and office["longitude"] is not None
     ]
     return render_template("therapist_map.html", offices=offices, pins=pins)
 
@@ -387,6 +473,23 @@ def publish():
             account, "Този интервал вече е зает или е започнал.", 409, values
         )
     flash("Часът е публикуван.", "success")
+    return redirect(url_for("slots.dashboard"), code=303)
+
+
+@routes.post("/slots/<int:slot_id>/cancel")
+def cancel(slot_id):
+    account = auth.require_role("specialist")
+    auth.require_csrf()
+    try:
+        target = ReservationTarget(slot_id=slot_id)
+    except ValidationError:
+        abort(404, "Този час не съществува.")
+    try:
+        CancellationFields.model_validate(request.form.to_dict())
+    except ValidationError:
+        abort(400, "Потвърдете, че искате да отмените часа.")
+    cancel_slot(account.id, target.slot_id)
+    flash("Часът е отменен.", "success")
     return redirect(url_for("slots.dashboard"), code=303)
 
 

@@ -43,7 +43,7 @@ def get_threads(cursor, account_id, booking_id=None):
     lock = "FOR SHARE OF b, s, viewer" if booking_id is not None else ""
     return cursor.execute(
         f"""
-        SELECT b.id, s.starts_at, counterpart.display_name AS counterpart
+        SELECT b.id, s.starts_at, s.cancelled_at, counterpart.display_name AS counterpart
         FROM bookings AS b
         JOIN slots AS s ON s.id = b.slot_id
         JOIN accounts AS viewer ON viewer.id = %(account_id)s AND viewer.status = 'active'

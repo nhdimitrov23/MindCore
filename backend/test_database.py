@@ -3,6 +3,8 @@ import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -15,6 +17,18 @@ from backend.main import app
 from backend.test_m2 import form_token
 
 
+class DatabaseConfigTests(unittest.TestCase):
+    def test_uses_project_env_file_unless_an_override_is_set(self):
+        with TemporaryDirectory() as folder:
+            config = Path(folder) / ".env"
+            config.write_bytes(b"# Local fixture\r\nDATABASE_URL=postgresql://local-fixture\r\n")
+            with patch.object(db, "ENV_FILE", config):
+                with patch.dict(os.environ, DATABASE_URL=""):
+                    self.assertEqual(db.get_database_url(), "postgresql://local-fixture")
+                with patch.dict(os.environ, DATABASE_URL="postgresql://override"):
+                    self.assertEqual(db.get_database_url(), "postgresql://override")
+
+
 class DatabaseTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -23,7 +37,7 @@ class DatabaseTestCase(unittest.TestCase):
         with db.connect() as connection:
             connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
         cls.addClassCleanup(cls.drop_schema, schema)
-        dsn = make_conninfo(os.environ["DATABASE_URL"], options=f"-csearch_path={schema_name}")
+        dsn = make_conninfo(db.get_database_url(), options=f"-csearch_path={schema_name}")
         cls.enterClassContext(patch.dict(os.environ, DATABASE_URL=dsn))
         db.migrate()
         cls.demo_password = secrets.token_urlsafe(18)

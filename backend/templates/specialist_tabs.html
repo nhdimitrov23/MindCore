@@ -1,0 +1,4 @@
+<nav class="dashboard-links workspace-tabs" aria-label="Табло на специалиста">
+  <a href="{{ url_for('slots.dashboard') }}"{% if specialist_section == "hours" %} aria-current="page"{% endif %}>Часове</a>
+  <a href="{{ url_for('auth.account') }}"{% if specialist_section == "profile" %} aria-current="page"{% endif %}>Профил</a>
+</nav>

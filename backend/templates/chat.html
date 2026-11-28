@@ -13,6 +13,7 @@
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="chat-heading">
         <h1 id="chat-heading">Поверителен чат</h1>
         <p><strong>{{ thread.counterpart }}</strong> · {{ thread.starts_at|slot_time }}</p>
+        {% if thread.cancelled_at %}<p>Часът е отменен от специалиста.</p>{% endif %}
         <p id="chat-purpose">Уточнявайте час, място и начин на провеждане. Споделяйте само информацията, необходима за резервацията.</p>
       </section>
       <section class="workspace-section workspace-panel" aria-labelledby="messages-heading">
