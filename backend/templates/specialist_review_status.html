@@ -1,0 +1,13 @@
+{% if review and review.status == "pending" %}
+  <p class="confirmation" role="status">Заявката очаква преглед от администратор.
+    {% if account.status == "active" %}Дотогава каталогът и часовете използват последните одобрени данни.{% endif %}
+  </p>
+{% elif review and review.status == "rejected" %}
+  <p class="form-error" role="status">Заявката е отхвърлена. Можете да редактирате данните и да изпратите нова заявка.
+    {% if account.status == "active" %}Текущият публичен профил остава активен.{% endif %}
+  </p>
+{% elif account.status == "pending" %}
+  <p>Изпратете профила за преглед. След одобрение ще можете да публикувате часове.</p>
+{% elif review %}
+  <p class="confirmation" role="status">Профилът е одобрен и се вижда в каталога.</p>
+{% endif %}

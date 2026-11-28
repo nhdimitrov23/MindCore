@@ -39,6 +39,7 @@ class AccountTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=account),
             patch("backend.auth.get_profile", return_value={}),
+            patch("backend.auth.latest_profile_review", return_value=None),
         ):
             hours = self.client.get("/slots")
             profile = self.client.get("/account")
@@ -67,6 +68,7 @@ class AccountTests(unittest.TestCase):
                 "city": "Демо град", "office_address": "Демо адрес", "qualification": "Демо квалификация",
                 "latitude": Decimal("0.00000"), "longitude": Decimal("25.12345"),
             }),
+            patch("backend.auth.latest_profile_review", return_value=None),
         ):
             response = self.client.get("/account")
         self.assertEqual(response.status_code, 200)
@@ -78,6 +80,7 @@ class AccountTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(2, "Демо терапевт", "specialist", "pending")),
             patch("backend.auth.get_profile", return_value={}),
+            patch("backend.auth.latest_profile_review", return_value=None),
         ):
             response = self.client.post("/account", data={
                 "csrf_token": form_token(self.client.get("/login")),
@@ -105,9 +108,10 @@ class AccountTests(unittest.TestCase):
                 "office_address": "Демо адрес",
             })
         self.assertEqual((response.status_code, response.location), (303, "/account"))
-        update, upsert = connection.execute.call_args_list
-        self.assertEqual(update.args[1], ("Демо име", 3, "person"))
-        self.assertEqual(upsert.args[1], (3, "Демо град", "", None, None, ""))
+        lock, update, upsert = connection.execute.call_args_list
+        self.assertEqual(lock.args[1], (3, "person"))
+        self.assertEqual(update.args[1], ("Демо име", 3))
+        self.assertEqual(upsert.args[1], (3, "Демо град", "", None, None, "", "in_person", ""))
 
     def test_login_preserves_slot_filters_on_the_local_dashboard(self):
         with patch("backend.auth.open_session", return_value=secrets.token_urlsafe(32)):

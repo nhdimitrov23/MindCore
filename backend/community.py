@@ -1,8 +1,8 @@
 """Private booking conversations and psychology student volunteer applications."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 
@@ -25,17 +25,8 @@ class MessageFields(BaseModel):
     ]
 
 
-class VolunteerFields(BaseModel):
-    university: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True,
-            min_length=2,
-            max_length=120,
-            pattern=r"^[^\x00-\x1f\x7f]+$",
-        ),
-    ]
-    study_year: int = Field(ge=1, le=6)
+class VolunteerListingFields(BaseModel):
+    listed: Literal["yes", "no"]
 
 
 def get_threads(cursor, account_id, booking_id=None):
@@ -135,7 +126,7 @@ def render_volunteer(account, eligible, error=None, university="", study_year=""
     if eligible:
         with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
             application = cursor.execute(
-                "SELECT university, study_year, status FROM volunteer_applications WHERE account_id = %s",
+                "SELECT university, study_year, status, listed FROM volunteer_applications WHERE account_id = %s",
                 (account.id,),
             ).fetchone()
     return render_template(
@@ -162,7 +153,7 @@ def volunteer():
         abort(403, "Кандидатстването е достъпно с активен профил на участник.")
     university, study_year = request.form.get("university", ""), request.form.get("study_year", "")
     try:
-        fields = VolunteerFields(university=university, study_year=study_year)
+        fields = auth.VolunteerFields(university=university, study_year=study_year)
     except ValidationError:
         return render_volunteer(
             account, eligible, "Въведете университет и курс от 1 до 6.",
@@ -185,3 +176,28 @@ def volunteer():
             (account.id, fields.university, fields.study_year),
         )
     return redirect(url_for("community.volunteer", _anchor="application-heading"), code=303)
+
+
+@routes.post("/volunteer/listing")
+def volunteer_listing():
+    account = auth.require_role("person")
+    try:
+        fields = VolunteerListingFields.model_validate(request.form.to_dict())
+    except ValidationError:
+        abort(400, "Изберете видимост на профила.")
+    with db.connect() as connection:
+        owner = connection.execute(
+            "SELECT id FROM accounts WHERE id = %s AND role = 'person' AND status = 'active' FOR SHARE",
+            (account.id,),
+        ).fetchone()
+        updated = owner and connection.execute(
+            """
+            UPDATE volunteer_applications SET listed = %s
+            WHERE account_id = %s AND status = 'approved' RETURNING id
+            """,
+            (fields.listed == "yes", account.id),
+        ).fetchone()
+        if not updated:
+            abort(403, "Публичният профил е достъпен след одобрение на кандидатурата.")
+    flash("Видимостта е обновена.", "volunteer_success")
+    return redirect(url_for("community.volunteer", _anchor="volunteer-listing"), code=303)

@@ -14,7 +14,12 @@
         {% if mode == "slot" %}
           <a href="{{ url_for('slots.dashboard', **filters) }}">Към свободните часове</a>
           <h1>Резервация на час</h1>
-          <p>{{ item.specialist }} · {{ item.starts_at|slot_time }}</p>
+          <p>{{ item.specialist }} · {{ item.starts_at|slot_time }} · {{ delivery_labels[item.delivery] }}</p>
+          {% if item.delivery == 'in_person' and item.office_address %}
+            <p>{{ item.city }}, {{ item.office_address }}{% if item.office_directions %} · {{ item.office_directions }}{% endif %}</p>
+          {% elif item.delivery == 'online' %}
+            <p>След резервацията уговорете връзката в разговора със специалиста.</p>
+          {% endif %}
         {% else %}
           <a href="{{ url_for('checkout.courses') }}">Към пакетите и кодовете</a>
           <h1>{{ item.title }}</h1>

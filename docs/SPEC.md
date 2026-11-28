@@ -2,7 +2,7 @@
 
 ## Demo
 
-1. A demo administrator issues a first-session voucher to an eligible fictional participant. The seeded specialist publishes a future sponsored appointment.
+1. The weekly draw awards a first-session voucher to an eligible fictional participant. A demo administrator can issue a voucher for a same-day rehearsal. The seeded specialist publishes a future standard appointment.
 2. The participant finds the appointment on the UTC calendar, applies the voucher, and confirms the simulated €1 checkout. The app records the booking, charge, and funding in one transaction and shows a receipt.
 3. With one seeded sponsor, the sponsor dashboard shows a €40 drop in the available balance and one additional funded booking. When multiple sponsors contribute, their combined debit is €40.
 
@@ -12,18 +12,18 @@
 | --- | ---: | ---: | --- |
 | Standard | €41 (€40 session + €1 platform fee) | €40 | Person |
 | Reduced | €21 (€20 session + €1 platform fee) | €20 | Person |
-| Sponsored with first-session voucher | €1 (€0 session + €1 platform fee) | €40 | Shared sponsor funds |
+| Standard with first-session voucher | €1 (€0 session + €1 platform fee) | €40 | Shared sponsor funds |
 | Specialist-donated | €0 | €0 | Specialist volunteers the time. |
 
 The €1 platform fee is charged once per paid participant checkout. Donated sessions and redeemed package visits are €0 at booking. Sponsor funds cover first-session vouchers and eligible sponsor-funded discounts. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
-- **Homepage and registration.** The Bulgarian homepage explains Dead Air and links to sign-in and registration. Registration requires an email, a password of at least eight characters, and an 18+ declaration. It offers participant and therapist accounts. Therapist accounts require approval before publishing. Age and email verification are outside this release.
+- **Homepage and registration.** The Bulgarian homepage explains Dead Air and links to sign-in and registration. Registration requires an email, a password of at least eight characters, and an 18+ declaration. It offers participant accounts, therapist accounts, and volunteer applications. Therapist accounts require approval before publishing. Age and email verification are outside this release.
 - **Profiles and roles.** Participants and therapists can edit their profile, change email or password, and close the account after confirming their password. Closure disables access and preserves records. An ongoing or upcoming confirmed booking must be resolved before closure. The public directory lists approved therapists and can show only those with bookable upcoming slots. It centers on a participant's saved city, with proximity based on city centers or public office pins. Therapists can publish an office address and pin. Sponsor dashboards show the sponsor's own balance and aggregate activity.
 - **Administration.** Create the first administrator locally. Admins can manage therapist and volunteer applications, see upcoming appointment metadata, create sponsors, adjust and audit their simulated balances, and remove accounts. Deactivation preserves linked history.
 - **Coordination.** Participants can request another time from a therapist and book a proposed slot. Therapists see their booked participants and times and can cancel upcoming slots. Cancelling an appointment preserves booking history and restores simulated sponsor contributions. Participants and therapists can exchange scheduling messages on a shared booking. Psychology students can apply to volunteer and view their own application status.
-- **Browsing.** Participants can filter available slots by UTC start date, start time, therapist, and booking type, or check other therapists at the same time. Standard and reduced rates have a dedicated comparison page. The help page explains sign-in, booking, and what the simulated fund covers.
-- **Should have.** A repeatable demo reset and an appointment format filter if format is added to the slot data.
+- **Browsing.** Participants can filter available slots by UTC start date, start time, therapist, meeting format, and booking type. Administrators approve therapist qualifications and subsequent public profile edits. In-person listings can include directions. Approved volunteer applicants can opt into a separate public list.
+- **Should have.** A repeatable demo reset.
 - **Later.** Public launch, live payments, real specialist verification, anonymous requests, delivery of therapy by trainees, recurring subsidies, and validation of the funding model. Therapy delivery, diagnosis, chatbots, and emergency triage are outside the platform scope.
 
 ## Architecture and security

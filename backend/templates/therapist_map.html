@@ -1,8 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Карта на специалистите · Dead Air{% endblock %}
+{% block title %}Каталог · Dead Air{% endblock %}
 {% block scripts %}
+  {% if profile != 'volunteer' %}
   <script src="{{ url_for('static', filename='street_map.js') }}" defer></script>
   <script src="{{ url_for('static', filename='therapist_map.js') }}" defer></script>
+  {% endif %}
 {% endblock %}
 {% block body %}
   <main class="workspace" data-register="calm">
@@ -12,9 +14,26 @@
         <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
       </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>Карта на специалистите</h1>
-        <p>Разгледайте специалистите, техните публикувани адреси и свободни часове.</p>
+        <h1>{{ 'Доброволци' if profile == 'volunteer' else 'Карта на специалистите' }}</h1>
+        <nav class="dashboard-links" aria-label="Вид на профила">
+          <a href="{{ url_for('slots.therapist_map') }}"{% if profile != 'volunteer' %} aria-current="page"{% endif %}>Специалисти</a>
+          <a href="{{ url_for('slots.therapist_map', profile='volunteer') }}"{% if profile == 'volunteer' %} aria-current="page"{% endif %}>Доброволци</a>
+        </nav>
       </div>
+      {% if profile == 'volunteer' %}
+        <section class="workspace-section" aria-labelledby="volunteers-heading">
+          <h2 id="volunteers-heading">Одобрени студенти по психология</h2>
+          <p>Студентите трупат опит в информационни инициативи и организация на доброволчески дейности.</p>
+          {% if volunteers %}
+            <ul class="slot-list">
+              {% for volunteer in volunteers %}
+                <li><div><strong>{{ volunteer.display_name }}</strong><p>{{ volunteer.university }} · {{ volunteer.study_year }} курс</p></div></li>
+              {% endfor %}
+            </ul>
+          {% else %}<p class="empty-state">Все още няма публични профили на доброволци.</p>{% endif %}
+          <a href="{{ url_for('community.volunteer') }}">Кандидатстване за доброволец</a>
+        </section>
+      {% else %}
       <div class="workspace-panel">
         <form class="form-stack city-search" method="get" action="{{ url_for('slots.therapist_map') }}" aria-label="Търсене на специалисти">
           <label for="browse-city">Град</label>
@@ -27,6 +46,13 @@
           {% if city_error %}
             <p id="unknown-city" class="form-error" role="alert">Градът не е намерен. Опитайте с име от списъка.</p>
           {% endif %}
+          <label for="browse-delivery">Формат на срещите</label>
+          <select id="browse-delivery" name="delivery">
+            <option value="">Всички формати</option>
+            {% for format in ['in_person', 'online'] %}
+              <option value="{{ format }}"{% if delivery == format %} selected{% endif %}>{{ delivery_labels[format] }}</option>
+            {% endfor %}
+          </select>
           <label class="form-check" for="available-specialists">
             <input id="available-specialists" name="available" type="checkbox" value="1"{% if available %} checked{% endif %}>
             Само специалисти със свободни часове
@@ -34,7 +60,7 @@
           <div class="filter-actions">
             <button class="action action-secondary" type="submit">Приложете филтрите</button>
             {% if city or search %}
-              <a href="{{ url_for('slots.therapist_map', city='', available=available) }}">Всички градове</a>
+              <a href="{{ url_for('slots.therapist_map', city='', available=available, delivery=delivery) }}">Всички градове</a>
             {% endif %}
           </div>
         </form>
@@ -56,9 +82,11 @@
               <li>
                 <div class="slot-content">
                   <strong>{{ office.display_name }}</strong>
+                  <p>{{ delivery_labels[office.delivery|default('in_person')] }}</p>
                   {% if office.office_address %}
                     <p>{% if office.city %}{{ office.city }}, {% endif %}{{ office.office_address }}</p>
-                  {% else %}
+                    {% if office.office_directions %}<p>{{ office.office_directions }}</p>{% endif %}
+                  {% elif office.delivery != 'online' %}
                     {% if office.city %}<p>{{ office.city }}</p>{% endif %}
                     <p>Няма публикуван адрес на кабинет.</p>
                   {% endif %}
@@ -68,7 +96,7 @@
                   {% if office.office_address and office.latitude is not none and office.longitude is not none %}
                     <a href="https://www.openstreetmap.org/?mlat={{ office.latitude }}&amp;mlon={{ office.longitude }}#map=17/{{ office.latitude }}/{{ office.longitude }}" aria-label="Адрес на картата за {{ office.display_name }}">На картата</a>
                   {% endif %}
-                  <a href="{{ url_for('slots.dashboard', specialist=office.id) }}" aria-label="Свободни часове за {{ office.display_name }}">Свободни часове</a>
+                  <a href="{{ url_for('slots.dashboard', specialist=office.id, delivery=delivery) }}" aria-label="Свободни часове за {{ office.display_name }}">Свободни часове</a>
                 </div>
               </li>
             {% endfor %}
@@ -79,6 +107,7 @@
           <p class="empty-state">Все още няма специалисти в каталога.</p>
         {% endif %}
       </section>
+      {% endif %}
     </div>
   </main>
 {% endblock %}

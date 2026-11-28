@@ -22,7 +22,7 @@ from pydantic import (
     field_validator,
 )
 
-from backend import auth, db
+from backend import auth, db, slots
 from backend.funding import MAX_BALANCE_CENTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
@@ -103,11 +103,10 @@ def render_dashboard(error=None, status=200):
         ).fetchall()
         specialists = cursor.execute(
             """
-            SELECT a.id, a.email, a.display_name, p.account_id IS NOT NULL AS ready,
-                   p.city, p.office_address, p.qualification
-            FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
-            WHERE a.role = 'specialist' AND a.status = 'pending'
-            ORDER BY a.id
+            SELECT a.id, a.email, a.status, r.id AS review_id, r.details, r.submitted_at
+            FROM specialist_profile_reviews AS r JOIN accounts AS a ON a.id = r.account_id
+            WHERE a.role = 'specialist' AND a.status <> 'disabled' AND r.status = 'pending'
+            ORDER BY r.submitted_at, r.id
             """
         ).fetchall()
         volunteers = cursor.execute(
@@ -182,6 +181,7 @@ def render_dashboard(error=None, status=200):
         active_budget=sum(s["balance_cents"] for s in sponsors if s["status"] == "active"),
         booking_types=BOOKING_TYPES,
         role_labels=ROLE_LABELS,
+        delivery_labels=auth.DELIVERY_LABELS,
         status_labels=STATUS_LABELS,
         error=error,
     ), status
@@ -208,27 +208,51 @@ def dashboard():
 def review_specialist(account_id):
     account_id = target_id(account_id)
     approved = review_decision() == "approve"
-    with db.connect() as connection:
-        candidate = connection.execute(
+    review_id = request.form.get("review_id")
+    if review_id is None:
+        abort(409, "Специалистът трябва да изпрати профил за преглед.")
+    with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        candidate = cursor.execute(
             """
             SELECT id FROM accounts
-            WHERE id = %s AND role = 'specialist' AND status = 'pending'
-            FOR UPDATE
+            WHERE id = %s AND role = 'specialist' AND status <> 'disabled'
+            FOR NO KEY UPDATE
             """,
             (account_id,),
         ).fetchone()
         if candidate is None:
             abort(409, "Заявлението вече е разгледано или профилът е премахнат.")
-        if approved and connection.execute(
-            "SELECT account_id FROM account_profiles WHERE account_id = %s", (account_id,)
-        ).fetchone() is None:
-            abort(409, "Специалистът трябва да попълни профила си преди одобрение.")
+        review = cursor.execute(
+            """
+            SELECT id, details FROM specialist_profile_reviews
+            WHERE id = %s AND account_id = %s AND status = 'pending'
+            """,
+            (target_id(review_id), account_id),
+        ).fetchone()
+        if not review:
+            abort(409, "Заявката е заменена или вече е разгледана. Презаредете панела.")
+        if approved:
+            try:
+                fields = auth.SpecialistProfileFields.model_validate(review["details"])
+            except ValidationError:
+                abort(409, "Данните в заявката са непълни. Специалистът може да изпрати нова заявка.")
+            if fields.delivery != "both" and connection.execute(
+                """
+                SELECT 1 FROM slots WHERE specialist_id = %s AND delivery <> %s
+                AND ends_at > clock_timestamp() AND cancelled_at IS NULL LIMIT 1
+                """,
+                (account_id, fields.delivery),
+            ).fetchone():
+                abort(409, "Преди одобрение трябва да приключат или да се отменят часовете в отпадащия формат.")
+            auth.apply_public_profile(connection, account_id, fields)
+            connection.execute("UPDATE accounts SET status = 'active' WHERE id = %s", (account_id,))
         connection.execute(
-            "UPDATE accounts SET status = %s WHERE id = %s",
-            ("active" if approved else "disabled", account_id),
+            """
+            UPDATE specialist_profile_reviews SET status = %s, reviewer_id = %s, reviewed_at = clock_timestamp()
+            WHERE id = %s
+            """,
+            ("approved" if approved else "rejected", g.admin.id, review["id"]),
         )
-        if not approved:
-            connection.execute("DELETE FROM web_sessions WHERE account_id = %s", (account_id,))
     return success("Специалистът е одобрен." if approved else "Заявлението на специалиста е отхвърлено.")
 
 
@@ -312,6 +336,10 @@ def adjust_budget(account_id):
 
     with db.connect() as connection:
         # Account and fund rows follow the same lock order as sponsored reservations.
+        if fields.delta_cents < 0:
+            funds = slots.lock_sponsor_funds(connection)
+            if sum(balance for _, balance in funds) + fields.delta_cents < slots.reserved_draw_budget(connection):
+                abort(409, "Част от бюджета е заделена за активни кодове от жребия.")
         owner = connection.execute(
             """
             SELECT id FROM accounts
@@ -346,6 +374,17 @@ def remove_account(account_id):
         abort(400, "Потвърдете, че искате да премахнете профила.")
 
     with db.connect() as connection:
+        sponsor = connection.execute(
+            """
+            SELECT f.id FROM accounts AS a JOIN sponsor_funds AS f ON f.sponsor_id = a.id
+            WHERE a.id = %s AND a.role = 'sponsor' AND a.status = 'active'
+            """,
+            (account_id,),
+        ).fetchone()
+        if sponsor is not None:
+            funds = slots.lock_sponsor_funds(connection, exclusive_accounts=True)
+            if sum(balance for fund_id, balance in funds if fund_id != sponsor[0]) < slots.reserved_draw_budget(connection):
+                abort(409, "Бюджетът на спонсора покрива активни кодове от жребия.")
         account = connection.execute(
             "SELECT role, status FROM accounts WHERE id = %s FOR UPDATE", (account_id,)
         ).fetchone()

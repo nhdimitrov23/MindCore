@@ -7,13 +7,12 @@
 {% macro csrf() %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {% endmacro %}
-{% macro review(url, name, can_approve=true) %}
+{% macro review(url, name, review_id=none) %}
   <form method="post" action="{{ url }}" data-pending-message="Записване на решението…">
     {{ csrf() }}
     <div class="admin-actions">
-      {% if can_approve %}
-        <button class="action action-primary" type="submit" name="decision" value="approve" aria-label="Одобрете заявлението на {{ name }}">Одобрете</button>
-      {% endif %}
+      {% if review_id %}<input type="hidden" name="review_id" value="{{ review_id }}">{% endif %}
+      <button class="action action-primary" type="submit" name="decision" value="approve" aria-label="Одобрете заявлението на {{ name }}">Одобрете</button>
       <button class="action action-secondary" type="submit" name="decision" value="reject" aria-label="Отхвърлете заявлението на {{ name }}">Отхвърлете</button>
     </div>
     <span class="form-status" role="status"></span>
@@ -49,7 +48,7 @@
           <dd>{{ upcoming|length }}</dd>
         </div>
         <div>
-          <dt><a href="#specialists-heading">Чакащи специалисти</a></dt>
+          <dt><a href="#specialists-heading">Заявки от специалисти</a></dt>
           <dd>{{ specialists|length }}</dd>
         </div>
         <div>
@@ -93,16 +92,16 @@
               {% for specialist in specialists %}
                 <li>
                   <div class="slot-content">
-                    <strong>{{ specialist.display_name }}</strong>
+                    <strong>{{ specialist.details.display_name }}</strong>
                     <p>{{ specialist.email }}</p>
-                    {% if specialist.ready %}
-                      <p><strong>Квалификация</strong> {{ specialist.qualification }}</p>
-                      <p><strong>Град</strong> {{ specialist.city }}{% if specialist.office_address %} · {{ specialist.office_address }}{% endif %}</p>
-                    {% else %}
-                      <p>Кандидатът още попълва профила си.</p>
-                    {% endif %}
+                    <p>{{ "Редакция на публичен профил" if specialist.status == "active" else "Първо заявление" }} · {{ specialist.submitted_at|slot_time }}</p>
+                    <p><strong>Квалификация</strong> {{ specialist.details.qualification }}</p>
+                    <p><strong>Формат</strong> {{ delivery_labels[specialist.details.delivery] }}</p>
+                    <p><strong>Град</strong> {{ specialist.details.city }}{% if specialist.details.office_address %} · {{ specialist.details.office_address }}{% endif %}</p>
+                    {% if specialist.details.office_directions %}<p><strong>Указания</strong> {{ specialist.details.office_directions }}</p>{% endif %}
+                    {% if specialist.details.latitude is not none %}<p><strong>Координати</strong> {{ specialist.details.latitude }}, {{ specialist.details.longitude }}</p>{% endif %}
                   </div>
-                  {{ review(url_for("admin.review_specialist", account_id=specialist.id), specialist.email, specialist.ready) }}
+                  {{ review(url_for("admin.review_specialist", account_id=specialist.id), specialist.email, specialist.review_id) }}
                 </li>
               {% endfor %}
             </ul>

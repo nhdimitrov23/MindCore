@@ -6,10 +6,22 @@ const mapPanel = document.querySelector("#office-map");
 const mapStatus = document.querySelector("#office-map-status");
 const pinStatus = document.querySelector("#office-pin-status");
 const address = document.querySelector("#office-address");
+const delivery = document.querySelector("#profile-delivery");
+const officeFields = document.querySelector("#office-fields");
 const latitude = document.querySelector("#latitude");
 const longitude = document.querySelector("#longitude");
 let map;
 let marker;
+
+function syncOfficeFields() {
+  const onlineOnly = delivery.value === "online";
+  officeFields.hidden = onlineOnly;
+  officeFields.disabled = onlineOnly;
+  if (!onlineOnly) map?.invalidateSize();
+}
+
+delivery.addEventListener("change", syncOfficeFields);
+syncOfficeFields();
 
 function savedPoint() {
   const lat = latitude.value.trim().replace(",", ".");
@@ -38,7 +50,7 @@ function selectPoint(point) {
   showMarker([Number(latitude.value), Number(longitude.value)]);
   address.required = true;
   clearButton.hidden = false;
-  pinStatus.textContent = "Маркерът е избран. Запазете профила, за да приложите промяната.";
+  pinStatus.textContent = "Маркерът е избран. Изпратете профила за преглед.";
 }
 
 const initialPoint = savedPoint();
@@ -53,7 +65,7 @@ clearButton.addEventListener("click", () => {
   marker?.remove();
   marker = undefined;
   address.required = false;
-  pinStatus.textContent = "Маркерът е премахнат. Запазете профила, за да приложите промяната.";
+  pinStatus.textContent = "Маркерът е премахнат. Изпратете профила за преглед.";
   (map ? mapPanel : loadButton).focus();
   clearButton.hidden = true;
 });

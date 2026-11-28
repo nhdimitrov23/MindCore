@@ -28,6 +28,7 @@ from backend import auth, db, funding, localities
 
 routes = Blueprint("slots", __name__)
 BookingKind = Literal["standard", "reduced", "sponsored", "specialist_donated"]
+Delivery = Literal["in_person", "online"]
 
 
 class Rates(NamedTuple):
@@ -46,16 +47,22 @@ BOOKING_TYPES = {
     "sponsored": Rates("Финансиран", PLATFORM_FEE_CENTS, 4_000, 4_000),
     "specialist_donated": Rates("Дарен от специалист", 0, 0),
 }
+PUBLISHABLE_KINDS = ("standard", "reduced", "specialist_donated")
 
 
 class InsufficientFunds(Exception):
     """The simulated fund cannot pay for the reservation."""
 
 
+class InvalidDelivery(Exception):
+    """The slot format is outside the specialist's approved profile."""
+
+
 class SlotFields(BaseModel):
     starts_at: AwareDatetime
     ends_at: AwareDatetime
-    kind: BookingKind = "standard"
+    kind: Literal["standard", "reduced", "specialist_donated"] = "standard"
+    delivery: Delivery | None = None
 
     @field_validator("starts_at", "ends_at", mode="before")
     @classmethod
@@ -80,6 +87,8 @@ class ReservationTarget(BaseModel):
 class DirectoryLocation(BaseModel):
     city: str | None = Field(default=None, max_length=100)
     available: Literal["1"] | None = None
+    delivery: Delivery | None = None
+    profile: Literal["specialist", "volunteer"] = "specialist"
 
 
 class CancellationFields(BaseModel):
@@ -92,6 +101,7 @@ class SlotFilters(BaseModel):
     specialist: int | None = Field(default=None, ge=1, le=2**63 - 1)
     time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
     other_than: int | None = Field(default=None, ge=1, le=2**63 - 1)
+    delivery: Delivery | None = None
 
     @field_validator("day", mode="before")
     @classmethod
@@ -112,9 +122,10 @@ def read_slot_filters():
             specialist=request.args.get("specialist") or None,
             time=request.args.get("time") or None,
             other_than=request.args.get("other_than") or None,
+            delivery=request.args.get("delivery") or None,
         )
     except ValidationError:
-        abort(400, "Изберете валидни специалист, дата, начален час (UTC) и вид на часа.")
+        abort(400, "Проверете специалиста, датата, началния час (UTC), вида и формата.")
 
 
 @routes.app_template_filter("euro")
@@ -142,7 +153,8 @@ def get_specialist_slots(account_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             """
-            SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at,
+            SELECT s.id, CASE WHEN s.kind = 'sponsored' THEN 'standard' ELSE s.kind END AS kind,
+                   s.delivery, s.starts_at, s.ends_at, s.cancelled_at,
                    b.id AS booking_id, person.display_name AS participant
             FROM slots AS s
             LEFT JOIN bookings AS b ON b.slot_id = s.id
@@ -174,12 +186,13 @@ FUNDED_SLOT = """
 """
 
 PERSON_SLOT_AVAILABILITY = f"""
-    SELECT s.id, s.kind, s.starts_at, s.ends_at, s.specialist_id, a.display_name AS specialist,
+    SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.specialist_id, a.display_name AS specialist,
            {FUNDED_SLOT} AS can_reserve
     FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
     WHERE a.role = 'specialist' AND a.status = 'active' AND {OPEN_SLOT}
       AND s.starts_at BETWEEN %(start)s AND %(end)s
       AND (%(kind)s::text IS NULL OR s.kind = %(kind)s)
+      AND (%(delivery)s::text IS NULL OR s.delivery = %(delivery)s)
       AND (%(specialist)s::bigint IS NULL OR s.specialist_id = %(specialist)s)
       AND (%(other_than)s::bigint IS NULL OR s.specialist_id <> %(other_than)s)
       AND (%(time)s::time IS NULL OR (date_trunc('minute', s.starts_at AT TIME ZONE 'UTC'))::time = %(time)s)
@@ -221,6 +234,7 @@ def availability_parameters(filters, first, last):
     return {
         "fund_cents": BOOKING_TYPES["sponsored"].fund_cents,
         "kind": filters.kind,
+        "delivery": filters.delivery,
         "specialist": filters.specialist,
         "other_than": filters.other_than,
         "time": filters.time,
@@ -255,14 +269,16 @@ def get_person_slots(account_id, filters, month):
             ).fetchall()
         reservations = cursor.execute(
             """
-            SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
+            SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
                    a.display_name AS specialist, a.status AS specialist_status,
+                   p.city, p.office_address, p.office_directions,
                    b.id AS booking_id, b.person_charge_cents,
                    (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
                    to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
             FROM bookings AS b
             JOIN slots AS s ON s.id = b.slot_id
             JOIN accounts AS a ON a.id = s.specialist_id
+            LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE b.person_id = %s
             ORDER BY s.starts_at
             """,
@@ -305,10 +321,15 @@ def create_slot(specialist_id, fields):
         ).fetchone()
         if owner is None:
             return None
+        profile = connection.execute("SELECT delivery FROM account_profiles WHERE account_id = %s", owner).fetchone()
+        approved_delivery = profile[0] if profile else "in_person"
+        delivery = fields.delivery or ("online" if approved_delivery == "online" else "in_person")
+        if approved_delivery not in (delivery, "both"):
+            raise InvalidDelivery
         result = connection.execute(
             """
-            INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
-            SELECT %s, %s, %s, %s
+            INSERT INTO slots (specialist_id, starts_at, ends_at, kind, delivery)
+            SELECT %s, %s, %s, %s, %s
             WHERE %s > clock_timestamp()
               AND NOT EXISTS (
                 SELECT 1 FROM slots
@@ -318,39 +339,68 @@ def create_slot(specialist_id, fields):
             RETURNING id
             """,
             (
-                specialist_id, fields.starts_at, fields.ends_at, fields.kind, fields.starts_at,
+                specialist_id, fields.starts_at, fields.ends_at, fields.kind, delivery, fields.starts_at,
                 specialist_id, fields.ends_at, fields.starts_at,
             ),
         ).fetchone()
     return result[0] if result else None
 
 
-def debit_sponsor_funds(connection, booking_id, amount_cents, *, course_order_id=None):
+def lock_sponsor_funds(connection, *, exclusive_accounts=False):
     # Lock sponsor accounts before their funds, in a stable order shared with admin writes.
+    account_lock = "FOR NO KEY UPDATE OF a" if exclusive_accounts else "FOR SHARE OF a"
     sponsor_ids = [
         account_id
         for (account_id,) in connection.execute(
-            """
+            f"""
             SELECT a.id
             FROM accounts AS a JOIN sponsor_funds AS f ON f.sponsor_id = a.id
             WHERE a.role = 'sponsor' AND a.status = 'active'
-            ORDER BY a.id FOR SHARE OF a
+            ORDER BY a.id {account_lock}
             """
         )
     ]
-    funds = connection.execute(
+    return connection.execute(
         """
         SELECT id, balance_cents FROM sponsor_funds
-        WHERE sponsor_id = ANY(%s) AND balance_cents > 0
+        WHERE sponsor_id = ANY(%s)
         ORDER BY sponsor_id FOR UPDATE
         """,
         (sponsor_ids,),
     ).fetchall()
-    if sum(balance for _, balance in funds) < amount_cents:
+
+
+def reserved_draw_budget(connection, *, excluding=None):
+    return connection.execute(
+        """
+        SELECT COALESCE(sum(CASE
+            WHEN o.id IS NULL THEN p.draw_budget_cents
+            WHEN s.starts_at > clock_timestamp() AND s.cancelled_at IS NULL THEN
+                GREATEST(p.draw_budget_cents - COALESCE((
+                    SELECT sum(e.amount_cents) FROM funding_entries AS e WHERE e.booking_id = o.booking_id
+                ), 0), 0)
+            ELSE 0
+        END), 0)
+        FROM checkout_promotions AS p JOIN accounts AS a ON a.id = p.person_id
+        LEFT JOIN participant_orders AS o ON o.promotion_id = p.id
+            AND o.status = 'credited' AND o.released_at IS NULL
+        LEFT JOIN slots AS s ON s.id = o.slot_id
+        WHERE p.draw_week IS NOT NULL AND a.status = 'active'
+          AND p.id IS DISTINCT FROM %s::bigint AND p.active_until > clock_timestamp()
+        """,
+        (excluding,),
+    ).fetchone()[0]
+
+
+def debit_sponsor_funds(connection, booking_id, amount_cents, *, course_order_id=None, promotion_id=None):
+    funds = lock_sponsor_funds(connection)
+    if sum(balance for _, balance in funds) - reserved_draw_budget(connection, excluding=promotion_id) < amount_cents:
         raise InsufficientFunds
 
     remaining = amount_cents
     for fund_id, balance in funds:
+        if not balance:
+            continue
         contribution = min(remaining, balance)
         connection.execute(
             "UPDATE sponsor_funds SET balance_cents = balance_cents - %s WHERE id = %s",
@@ -385,7 +435,7 @@ def reserve_slot(person_id, slot_id, *, donated_only=False):
         return reserve_in_transaction(connection, person_id, slot_id, rates_for_kind)
 
 
-def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind):
+def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind, *, promotion_id=None):
     # Serialize overlap checks and checkout state changes for the same participant.
     connection.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (person_id,))
     slot = connection.execute(
@@ -439,7 +489,7 @@ def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind):
         return None
 
     if rates.fund_cents:
-        debit_sponsor_funds(connection, booking[0], rates.fund_cents)
+        debit_sponsor_funds(connection, booking[0], rates.fund_cents, promotion_id=promotion_id)
     return booking[0]
 
 
@@ -511,8 +561,13 @@ def render_dashboard(account, error=None, code=200, values=None):
     therapists = []
     appointment_groups = []
     selected_therapist = None
-    if account.role == "specialist" and account.status == "active":
-        visible_slots = get_specialist_slots(account.id)
+    review = None
+    approved_delivery = "in_person"
+    if account.role == "specialist":
+        review = auth.latest_profile_review(account.id)
+        if account.status == "active":
+            visible_slots = get_specialist_slots(account.id)
+            approved_delivery = auth.get_profile(account.id).get("delivery") or "in_person"
     elif account.role == "person":
         filters = read_slot_filters()
         today = datetime.now(UTC).date()
@@ -540,6 +595,10 @@ def render_dashboard(account, error=None, code=200, values=None):
         slots=visible_slots,
         reservations=reservations,
         booking_types=BOOKING_TYPES,
+        publishable_kinds=PUBLISHABLE_KINDS,
+        review=review,
+        delivery_labels=auth.DELIVERY_LABELS,
+        approved_delivery=approved_delivery,
         fund=fund,
         contributions=contributions,
         language=language,
@@ -601,43 +660,63 @@ def session_choices():
     )
 
 
-def get_therapists(*, available_only=False):
+def get_therapists(*, available_only=False, delivery=None):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             f"""
-            SELECT a.id, a.display_name, p.city, p.office_address, p.qualification,
+            SELECT a.id, a.display_name, p.city, p.office_address, p.office_directions, p.qualification,
+                   COALESCE(p.delivery, 'in_person') AS delivery,
                    p.latitude::float8 AS latitude, p.longitude::float8 AS longitude
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE a.role = 'specialist' AND a.status = 'active'
+              AND (%(delivery)s::text IS NULL OR COALESCE(p.delivery, 'in_person') IN (%(delivery)s, 'both'))
               AND (NOT %(available_only)s OR EXISTS (
                   SELECT 1 FROM slots AS s
                   WHERE s.specialist_id = a.id AND {OPEN_SLOT} AND {FUNDED_SLOT}
+                    AND (%(delivery)s::text IS NULL OR s.delivery = %(delivery)s)
               ))
             ORDER BY a.display_name, p.city, a.id
             """,
-            {"available_only": available_only, "fund_cents": BOOKING_TYPES["sponsored"].fund_cents},
+            {"available_only": available_only, "fund_cents": BOOKING_TYPES["sponsored"].fund_cents, "delivery": delivery},
         ).fetchall()
 
 
 @routes.get("/therapists")
 def therapist_map():
     try:
-        filters = DirectoryLocation(city=request.args.get("city"), available=request.args.get("available"))
+        filters = DirectoryLocation(
+            city=request.args.get("city"), available=request.args.get("available"),
+            delivery=request.args.get("delivery") or None, profile=request.args.get("profile") or "specialist",
+        )
     except ValidationError:
-        abort(400, "Проверете филтрите. Допустими са имена на градове до 100 знака.")
+        abort(400, "Проверете града, формата и вида на профила.")
+    if filters.profile == "volunteer":
+        with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+            volunteers = cursor.execute(
+                """
+                SELECT a.display_name, v.university, v.study_year
+                FROM volunteer_applications AS v JOIN accounts AS a ON a.id = v.account_id
+                WHERE v.status = 'approved' AND v.listed AND a.role = 'person' AND a.status = 'active'
+                ORDER BY a.display_name, a.id
+                """
+            ).fetchall()
+        return render_template("therapist_map.html", profile=filters.profile, volunteers=volunteers)
     search = filters.city
     if search is None:
         city = participant_city(auth.current_account())
     else:
         search = search.strip()
         city = localities.find_city(search)
-    offices = localities.by_proximity(get_therapists(available_only=filters.available == "1"), city)
+    offices = localities.by_proximity(
+        get_therapists(available_only=filters.available == "1", delivery=filters.delivery), city
+    )
     pins = [
         {
             "name": office["display_name"],
             "address": ", ".join(filter(None, (office["city"], office["office_address"]))),
+            "directions": office.get("office_directions", ""),
             "point": [office["latitude"], office["longitude"]],
-            "url": url_for("slots.dashboard", specialist=office["id"]),
+            "url": url_for("slots.dashboard", specialist=office["id"], delivery=filters.delivery),
         }
         for office in offices
         if office["office_address"] and office["latitude"] is not None and office["longitude"] is not None
@@ -645,7 +724,8 @@ def therapist_map():
     return render_template(
         "therapist_map.html", offices=offices, pins=pins, city=city,
         city_suggestions=localities.CITY_SUGGESTIONS, search=search, city_error=bool(search and not city),
-        available=filters.available,
+        available=filters.available, delivery=filters.delivery, profile=filters.profile,
+        delivery_labels=auth.DELIVERY_LABELS,
     )
 
 
@@ -658,10 +738,16 @@ def publish():
     except ValidationError as error:
         if any(issue["loc"] == ("kind",) for issue in error.errors()):
             return render_dashboard(account, "Изберете валиден вид на часа.", 400, values)
+        if any(issue["loc"] == ("delivery",) for issue in error.errors()):
+            return render_dashboard(account, "Изберете валиден формат на часа.", 400, values)
         return render_dashboard(
             account, "Изберете бъдещо начало и край след началото.", 400, values
         )
-    if create_slot(account.id, fields) is None:
+    try:
+        slot_id = create_slot(account.id, fields)
+    except InvalidDelivery:
+        return render_dashboard(account, "Изберете формат от одобрения ви профил.", 400, values)
+    if slot_id is None:
         return render_dashboard(
             account, "Този интервал вече е зает или е започнал.", 409, values
         )

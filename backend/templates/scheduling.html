@@ -55,9 +55,8 @@
                     <p class="slot-time">Предпочитан час {{ item.preferred_at|slot_time }}</p>
                     <p class="slot-state">{{ states[item.state] }}</p>
                     {% if item.offered_at %}
-                      {% set rates = booking_types[item.kind] %}
-                      <p class="slot-time">{{ item.offered_at|slot_time }} · {{ rates.label }}</p>
-                      <p class="slot-prices">{{ rates.person_cents|euro }} за участника (примерна цена)</p>
+                      <p class="slot-time">{{ item.offered_at|slot_time }} · {{ delivery_labels[item.delivery] }} · {{ booking_types[item.kind].label }}</p>
+                      {% if account.role == 'person' %}<p class="slot-prices">{{ item.kind|slot_total|euro }} общо (примерна цена)</p>{% endif %}
                     {% endif %}
                     {% if account.role == 'person' %}
                       {% if item.state == 'offered' %}
@@ -78,7 +77,7 @@
                           <select id="offer-{{ item.id }}" name="slot_id" required>
                             <option value="">Изберете час</option>
                             {% for slot in offer_slots %}
-                              <option value="{{ slot.id }}">{{ slot.starts_at|slot_time }} · {{ booking_types[slot.kind].label }}</option>
+                              <option value="{{ slot.id }}">{{ slot.starts_at|slot_time }} · {{ delivery_labels[slot.delivery] }} · {{ booking_types[slot.kind].label }}</option>
                             {% endfor %}
                           </select>
                           <button class="action action-primary" type="submit">Предложете часа</button>

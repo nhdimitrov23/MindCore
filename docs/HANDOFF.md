@@ -69,6 +69,6 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 **Sponsored booking flow:** The voucher path passed PostgreSQL integration tests. Start Flask and follow the [README walkthrough](../README.md#try-a-sponsored-booking).
 
 1. Sign in as a demo administrator, open `/admin/checkout`, and issue a first-session voucher to a fictional participant with no prior uncancelled booking.
-2. Record the sponsor's starting balance and funded count. Sign in as the approved demo specialist and publish a future **Финансиран** slot in UTC.
+2. Record the sponsor's starting balance and funded count. Sign in as the approved demo specialist and publish a future **Стандартен** slot in UTC.
 3. Sign in as the voucher recipient, select the date and start time, and enter the code. Review the €1 total, then select **Попълни демо карта** and **Плати 1 €**. Check the confirmed receipt and the entry under **Вашите резервации**.
 4. With one seeded sponsor, verify the balance drops by €40 and the funded count rises by one. If several sponsors cover the booking, check their combined €40 debit.

@@ -9,7 +9,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 from psycopg.rows import dict_row
 from pydantic import UUID4, BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
-from backend import auth, db, slots
+from backend import auth, db, offer_draw, slots
 
 routes = Blueprint("checkout", __name__)
 PLATFORM_FEE = slots.PLATFORM_FEE_CENTS
@@ -134,8 +134,10 @@ def target(cursor, mode, item_id):
     if mode == "slot":
         item = cursor.execute(
             """
-            SELECT s.id, s.kind, s.starts_at, s.specialist_id, a.display_name AS specialist
+            SELECT s.id, s.kind, s.delivery, s.starts_at, s.specialist_id, a.display_name AS specialist,
+                   p.city, p.office_address, p.office_directions
             FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
+            LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE s.id = %s AND s.kind <> 'specialist_donated'
               AND a.role = 'specialist' AND a.status = 'active'
               AND s.cancelled_at IS NULL AND s.starts_at > clock_timestamp()
@@ -216,7 +218,12 @@ def calculate_price(cursor, person_id, mode, item, selection):
         return Price(base, subtotal, payout, sessions=count)
     scope = "course" if count else "session"
     offer = promotion(cursor, person_id, selection.discount, "discount", scope, specialist_id)
-    offered = base - base * offer["discount_percent"] // 100
+    draw_limit = offer["draw_budget_cents"]
+    if draw_limit is not None:
+        discount = min(draw_limit, subtotal * offer["discount_percent"] // 100)
+        offered = subtotal - discount
+    else:
+        offered = base - base * offer["discount_percent"] // 100
     if offered >= subtotal:
         return Price(base, subtotal, payout, sessions=count)
     subsidy = subtotal - offered
@@ -232,12 +239,14 @@ def signer():
 @routes.get("/checkout/courses")
 def courses():
     person = auth.require_role("person")
+    week = offer_draw.current_week()
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         items = available_courses(cursor)
         balances = credits(cursor, person.id)
         offers = cursor.execute(
             """
-            SELECT p.code, p.kind, p.scope, p.discount_percent, p.active_until,
+            SELECT p.code, p.kind, p.scope, p.discount_percent, p.active_until, p.draw_budget_cents,
+                   p.active_until <= clock_timestamp() AS expired,
                    EXISTS (
                        SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                          AND o.status = 'credited' AND o.released_at IS NULL
@@ -246,10 +255,43 @@ def courses():
             """,
             (person.id,),
         ).fetchall()
+        entries = cursor.execute(
+            """
+            SELECT d.week_start, d.completed_at, p.kind AS won
+            FROM funding_draw_entries AS e JOIN funding_draws AS d ON d.week_start = e.week_start
+            LEFT JOIN checkout_promotions AS p ON p.draw_week = d.week_start AND p.person_id = e.person_id
+            WHERE e.person_id = %s ORDER BY d.week_start DESC LIMIT 2
+            """,
+            (person.id,),
+        ).fetchall()
     return render_template(
         "participant_courses.html", courses=items, credits=balances, offers=offers,
         standard_cents=slots.BOOKING_TYPES["standard"].person_cents, platform_fee=PLATFORM_FEE,
+        joined=any(entry["week_start"] == week for entry in entries),
+        past_entry=next((entry for entry in entries if entry["week_start"] < week), None),
+        draw_percent=offer_draw.DISCOUNT_PERCENT, draw_limit=offer_draw.DISCOUNT_MAX_CENTS,
     )
+
+
+@routes.post("/checkout/draw")
+def draw():
+    person = auth.require_role("person")
+    action = request.form.get("action")
+    if action not in ("join", "check"):
+        abort(400, "Изберете действие за жребия.")
+    week = offer_draw.current_week()
+    with db.connect() as connection:
+        offer_draw.resolve_draws(connection, week)
+        if action == "join":
+            active = connection.execute(
+                "SELECT id FROM accounts WHERE id = %s AND role = 'person' AND status = 'active' FOR SHARE",
+                (person.id,),
+            ).fetchone()
+            if not active:
+                abort(403)
+            if not offer_draw.enter_week(connection, person.id, week):
+                abort(409, "Седмицата приключи. Презаредете страницата и се включете за следващия жребий.")
+    return redirect(url_for(".courses", _anchor="draw"), code=303)
 
 
 def open_checkout(mode, item_id):
@@ -291,7 +333,7 @@ def open_checkout(mode, item_id):
             (0 if item["kind"] == "sponsored" else slots.BOOKING_TYPES[item["kind"]].person_cents)
             if mode == "slot" else slots.BOOKING_TYPES["standard"].person_cents * item["session_count"]
         ),
-        platform_fee=PLATFORM_FEE,
+        platform_fee=PLATFORM_FEE, delivery_labels=auth.DELIVERY_LABELS,
     ), status
 
 
@@ -348,6 +390,7 @@ def confirm():
                     booking_id = slots.reserve_in_transaction(
                         connection, person.id, item_id,
                         lambda kind: slots.Rates(slots.BOOKING_TYPES[kind].label, price.charge, price.payout, price.sponsor),
+                        promotion_id=price.promotion_id,
                     )
                     if booking_id is None:
                         raise CheckoutUnavailable("Този час вече не е наличен или се застъпва с ваша резервация.")
@@ -363,7 +406,9 @@ def confirm():
                  price.payout, price.sessions),
             )
             if mode == "course" and state == "credited" and price.sponsor:
-                slots.debit_sponsor_funds(connection, None, price.sponsor, course_order_id=order_id)
+                slots.debit_sponsor_funds(
+                    connection, None, price.sponsor, course_order_id=order_id, promotion_id=price.promotion_id
+                )
         except slots.InsufficientFunds:
             abort(409, "Няма достатъчно средства във фонда за тази отстъпка или ваучер.")
         except CheckoutUnavailable as failure:

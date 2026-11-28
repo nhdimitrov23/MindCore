@@ -27,6 +27,37 @@ window.addEventListener("pageshow", () => {
 
 document.querySelector("[data-form-error], [data-confirmation]")?.focus();
 
+const volunteerRole = document.querySelector("#role-volunteer");
+if (volunteerRole) {
+  const fields = document.querySelector("#volunteer-signup");
+  const showVolunteerFields = () => {
+    fields.hidden = !volunteerRole.checked;
+    fields.disabled = !volunteerRole.checked;
+  };
+  volunteerRole.form.addEventListener("change", showVolunteerFields);
+  showVolunteerFields();
+}
+
+const startDate = document.querySelector("#starts_at");
+const endDate = document.querySelector("#ends_at");
+if (startDate && endDate) {
+  let previousDay = startDate.value.split("T")[0];
+  const syncBookingDates = () => {
+    const [day, startTime] = startDate.value.split("T");
+    endDate.min = startDate.value;
+    if (day && day !== previousDay) {
+      const endTime = endDate.value.split("T")[1];
+      const [hours, minutes] = startTime.split(":").map(Number);
+      const ending = Math.min(hours * 60 + minutes + 50, 23 * 60 + 59);
+      const defaultEnd = [Math.floor(ending / 60), ending % 60].map(value => String(value).padStart(2, "0")).join(":");
+      endDate.value = `${day}T${endTime && endTime > startTime ? endTime : defaultEnd}`;
+    }
+    previousDay = day;
+  };
+  startDate.addEventListener("change", syncBookingDates);
+  syncBookingDates();
+}
+
 const calendarPicker = document.querySelector("[data-calendar-url]");
 
 if (calendarPicker) {

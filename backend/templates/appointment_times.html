@@ -4,9 +4,10 @@
     {% for specialist_id, specialist_slots in appointment_groups %}
       <section class="appointment-specialist" aria-labelledby="appointment-specialist-{{ specialist_id }}">
         <h4 id="appointment-specialist-{{ specialist_id }}">{{ specialist_slots[0].specialist }}</h4>
-        {% for kind, kind_slots in specialist_slots|groupby("kind") %}
+        {% for format, format_slots in specialist_slots|groupby("delivery") %}
+        {% for kind, kind_slots in format_slots|groupby("kind") %}
           <div class="appointment-time-group">
-            <h5>{{ booking_types[kind].label }} <span>{{ kind|slot_total|euro }} общо</span></h5>
+            <h5>{{ delivery_labels[format] }} · {{ booking_types[kind].label }} <span>{{ kind|slot_total|euro }} общо</span></h5>
             <ul class="appointment-time-grid" aria-label="{{ booking_types[kind].label }}">
               {% for slot in kind_slots %}
                 <li>
@@ -14,7 +15,7 @@
                     <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id, **filter_values) }}" data-pending-message="Резервиране…">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button class="action action-secondary appointment-time" type="submit"
-                              aria-label="Резервирайте {{ booking_types[kind].label|lower }} час на {{ slot.starts_at|slot_time }} при {{ slot.specialist }} за {{ kind|slot_total|euro }}">{{ slot.starts_at|slot_clock }}</button>
+                              aria-label="Резервирайте {{ booking_types[kind].label|lower }} час на {{ slot.starts_at|slot_time }} при {{ slot.specialist }} ({{ delivery_labels[format]|lower }}) за {{ kind|slot_total|euro }}">{{ slot.starts_at|slot_clock }}</button>
                       <span class="form-status" role="status"></span>
                     </form>
                   {% else %}
@@ -28,6 +29,7 @@
               <p class="slot-state">Няма достатъчно средства във фонда.</p>
             {% endif %}
           </div>
+        {% endfor %}
         {% endfor %}
       </section>
     {% endfor %}

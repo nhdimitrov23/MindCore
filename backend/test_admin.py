@@ -186,18 +186,20 @@ class AdminDatabaseTests(DatabaseTestCase):
         volunteer_review = f"/admin/volunteers/{application_id}/review"
         self.assertEqual(self.admin_post(client, specialist_review, decision="approve").status_code, 409)
         with db.connect() as connection:
-            connection.execute(
+            review_id = connection.execute(
                 """
-                INSERT INTO account_profiles (account_id, city, office_address, qualification)
-                VALUES (%s, 'Демо град', 'Демо адрес', 'Демо квалификация')
+                INSERT INTO specialist_profile_reviews (account_id, details)
+                VALUES (%s, '{"display_name":"Демо кандидат","city":"Демо град","office_address":"Демо адрес",
+                    "qualification":"Демо квалификация","delivery":"in_person","latitude":null}')
+                RETURNING id
                 """,
                 (specialist_id,),
-            )
+            ).fetchone()[0]
         page = client.get("/admin").get_data(as_text=True)
         self.assertIn("Демо квалификация", page)
         self.assertIn("Демо университет", page)
-        self.assertEqual(self.admin_post(client, specialist_review, decision="approve").status_code, 303)
-        self.assertEqual(self.admin_post(client, specialist_review, decision="reject").status_code, 409)
+        self.assertEqual(self.admin_post(client, specialist_review, decision="approve", review_id=review_id).status_code, 303)
+        self.assertEqual(self.admin_post(client, specialist_review, decision="reject", review_id=review_id).status_code, 409)
         self.assertEqual(self.admin_post(client, volunteer_review, decision="approve").status_code, 303)
         with db.connect() as connection:
             self.assertEqual(connection.execute(

@@ -29,6 +29,11 @@ mapButton.addEventListener("click", async () => {
       link.href = pin.url;
       link.textContent = "Свободни часове";
       popup.append(title, address, link);
+      if (pin.directions) {
+        const directions = document.createElement("p");
+        directions.textContent = pin.directions;
+        popup.insertBefore(directions, link);
+      }
       window.L.marker(pin.point, { alt: pin.name, title: pin.name }).addTo(map).bindPopup(popup);
     }
     if (!center && pins.length === 1) {

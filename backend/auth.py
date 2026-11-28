@@ -21,6 +21,7 @@ from flask import (
 )
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -39,6 +40,7 @@ COOKIE_NAME = "dead_air_session"
 SESSION_DURATION = timedelta(hours=8)
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 PROFILE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*$"
+DELIVERY_LABELS = {"in_person": "Присъствено", "online": "Онлайн", "both": "Присъствено и онлайн"}
 CityName = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=100, pattern=PROFILE_TEXT_PATTERN)
 ]
@@ -75,7 +77,7 @@ class LoginFields(BaseModel):
 class SignupFields(LoginFields):
     password: str = Field(min_length=8)
     age_confirmed: Literal["yes"]
-    role: Literal["person", "specialist"] = "person"
+    role: Literal["person", "specialist", "volunteer"] = "person"
     city: CityName = ""
 
     @field_validator("role", mode="before")
@@ -83,6 +85,13 @@ class SignupFields(LoginFields):
     def legacy_participant_role(cls, value):
         # Before role selection, signup ignored this field and always created a participant.
         return "person" if value == "sponsor" else value
+
+
+class VolunteerFields(BaseModel):
+    university: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120, pattern=PROFILE_TEXT_PATTERN)
+    ]
+    study_year: int = Field(ge=1, le=6)
 
 
 class SettingsFields(BaseModel):
@@ -129,18 +138,29 @@ class SpecialistProfileFields(ProfileFields):
     office_address: Annotated[
         str, StringConstraints(strip_whitespace=True, max_length=240, pattern=PROFILE_TEXT_PATTERN)
     ] = ""
+    office_directions: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=240, pattern=PROFILE_TEXT_PATTERN)
+    ] = ""
+    delivery: Literal["in_person", "online", "both"] = "in_person"
     qualification: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=PROFILE_TEXT_PATTERN)
     ]
     latitude: Annotated[Decimal | None, Field(ge=-90, le=90), BeforeValidator(optional_coordinate)] = None
     longitude: Annotated[Decimal | None, Field(ge=-180, le=180), BeforeValidator(optional_coordinate)] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def clear_online_office(cls, values):
+        if isinstance(values, dict) and values.get("delivery") == "online":
+            return {**values, "office_address": "", "office_directions": "", "latitude": None, "longitude": None}
+        return values
+
     @model_validator(mode="after")
     def coordinate_pair(self) -> Self:
         if (self.latitude is None) != (self.longitude is None) or (
-            self.latitude is not None and not self.office_address
+            (self.latitude is not None or self.office_directions) and not self.office_address
         ):
-            raise ValueError("Both coordinates require a public office address.")
+            raise ValueError("Directions and a map marker require a public office address.")
         return self
 
 
@@ -301,7 +321,7 @@ def render_login(error=None, email="", status=200):
     )
 
 
-def create_account(email, password, role, city=""):
+def create_account(email, password, role, city="", volunteer=None):
     enforce_auth_limit("signup", email)
     password_hash = db.hash_password(password)
     display_name, status = ("Специалист", "pending") if role == "specialist" else ("Участник", "active")
@@ -320,18 +340,25 @@ def create_account(email, password, role, city=""):
                 "INSERT INTO account_profiles (account_id, city) VALUES (%s, %s)",
                 (created[0], city),
             )
+        if created is not None and volunteer is not None:
+            connection.execute(
+                "INSERT INTO volunteer_applications (account_id, university, study_year) VALUES (%s, %s, %s)",
+                (created[0], volunteer.university, volunteer.study_year),
+            )
 
 
 @routes.route("/signup", methods=["GET", "POST"])
 def signup():
     if request.method == "GET":
-        return render_template("signup.html", role="person", city_suggestions=localities.CITY_SUGGESTIONS)
+        role = "volunteer" if request.args.get("role") == "volunteer" else "person"
+        return render_template("signup.html", role=role, city_suggestions=localities.CITY_SUGGESTIONS)
 
     form = request.form.to_dict()
     if form.get("role") == "specialist":
         form.pop("city", None)
     try:
         fields = SignupFields.model_validate(form)
+        volunteer = VolunteerFields.model_validate(form) if fields.role == "volunteer" else None
     except ValidationError as error:
         messages = {
             "age_confirmed": "Сайтът е само за хора на 18 и повече години.",
@@ -339,6 +366,8 @@ def signup():
             "password": "Паролата трябва да е поне 8 знака.",
             "role": "Изберете тип профил.",
             "city": "Въведете град до 100 знака без контролни символи.",
+            "university": "Въведете университет до 120 знака.",
+            "study_year": "Въведете курс от 1 до 6.",
         }
         failed = error.errors(include_url=False, include_context=False, include_input=False)
         invalid_fields = {failure["loc"][0] for failure in failed}
@@ -351,12 +380,15 @@ def signup():
             role=form.get("role"),
             city=form.get("city", "")[:100],
             city_invalid="city" in invalid_fields,
+            university=form.get("university", "")[:120],
+            study_year=form.get("study_year", "")[:16],
             city_suggestions=localities.CITY_SUGGESTIONS,
         ), 400
 
     matched_city = localities.find_city(fields.city)
     city = matched_city.name if matched_city else fields.city
-    create_account(fields.email, fields.password, fields.role, city)
+    role = "person" if volunteer else fields.role
+    create_account(fields.email, fields.password, role, city, volunteer)
     flash(
         "За нов профил използвайте паролата от регистрацията. "
         "Ако вече имате профил, използвайте досегашната си парола.",
@@ -369,7 +401,8 @@ def get_profile(account_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
             """
-            SELECT a.email, p.city, p.office_address, p.latitude, p.longitude, p.qualification
+            SELECT a.email, p.city, p.office_address, p.latitude, p.longitude, p.qualification,
+                   p.delivery, p.office_directions
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE a.id = %s
             """,
@@ -377,40 +410,65 @@ def get_profile(account_id):
         ).fetchone() or {}
 
 
-def save_profile(account, fields):
+def latest_profile_review(account_id):
+    with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(
+            """
+            SELECT status, details FROM specialist_profile_reviews WHERE account_id = %s
+            ORDER BY id DESC LIMIT 1
+            """,
+            (account_id,),
+        ).fetchone()
+
+
+def apply_public_profile(connection, account_id, fields):
     values = fields.model_dump()
     latitude, longitude = values.get("latitude"), values.get("longitude")
+    connection.execute("UPDATE accounts SET display_name = %s WHERE id = %s", (fields.display_name, account_id))
+    connection.execute(
+        """
+        INSERT INTO account_profiles (
+            account_id, city, office_address, latitude, longitude, qualification, delivery, office_directions
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (account_id) DO UPDATE SET
+            city = EXCLUDED.city, office_address = EXCLUDED.office_address,
+            latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
+            qualification = EXCLUDED.qualification, delivery = EXCLUDED.delivery,
+            office_directions = EXCLUDED.office_directions
+        """,
+        (
+            account_id, fields.city, values.get("office_address", ""),
+            round(latitude, 5) if latitude is not None else None,
+            round(longitude, 5) if longitude is not None else None,
+            values.get("qualification", ""), values.get("delivery", "in_person"), values.get("office_directions", ""),
+        ),
+    )
+
+
+def save_profile(account, fields):
     with db.connect() as connection:
-        updated = connection.execute(
+        owner = connection.execute(
             """
-            UPDATE accounts SET display_name = %s
-            WHERE id = %s AND role = %s AND status <> 'disabled'
-            RETURNING id
+            SELECT id FROM accounts WHERE id = %s AND role = %s AND status <> 'disabled' FOR NO KEY UPDATE
             """,
-            (fields.display_name, account.id, account.role),
+            (account.id, account.role),
         ).fetchone()
-        if updated is None:
+        if owner is None:
             abort(403, "Профилът ви няма достъп до това действие.")
-        connection.execute(
-            """
-            INSERT INTO account_profiles (account_id, city, office_address, latitude, longitude, qualification)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (account_id) DO UPDATE SET
-                city = EXCLUDED.city,
-                office_address = EXCLUDED.office_address,
-                latitude = EXCLUDED.latitude,
-                longitude = EXCLUDED.longitude,
-                qualification = EXCLUDED.qualification
-            """,
-            (
-                account.id,
-                fields.city,
-                values.get("office_address", ""),
-                round(latitude, 5) if latitude is not None else None,
-                round(longitude, 5) if longitude is not None else None,
-                values.get("qualification", ""),
-            ),
-        )
+        if account.role == "specialist":
+            connection.execute(
+                """
+                UPDATE specialist_profile_reviews SET status = 'superseded'
+                WHERE account_id = %s AND status = 'pending'
+                """,
+                (account.id,),
+            )
+            connection.execute(
+                "INSERT INTO specialist_profile_reviews (account_id, details) VALUES (%s, %s)",
+                (account.id, Jsonb(fields.model_dump(mode="json"))),
+            )
+        else:
+            apply_public_profile(connection, account.id, fields)
 
 
 @routes.route("/account", methods=["GET", "POST"])
@@ -435,10 +493,12 @@ def account():
             "display_name": "Въведете име до 100 знака.",
             "city": "Проверете името на града. Допустими са до 100 знака.",
             "office_address": "Проверете адреса на кабинета. Допустими са до 240 знака.",
+            "office_directions": "Въведете указания до 240 знака.",
+            "delivery": "Изберете формат на срещите.",
             "qualification": "Въведете квалификация до 300 знака.",
             "latitude": "Въведете географска ширина между −90 и 90.",
             "longitude": "Въведете географска дължина между −180 и 180.",
-            "coordinates": "За маркер на картата въведете публичен адрес и двете координати.",
+            "coordinates": "За указания или маркер въведете публичен адрес. За маркер са нужни и двете координати.",
         }
         invalid_fields = (
             issue["loc"][0] if issue["loc"] else "coordinates"
@@ -448,7 +508,10 @@ def account():
         return render_account(current, values=values, errors=errors, status=400)
 
     save_profile(current, fields)
-    flash("Промените са запазени.", "profile_success")
+    flash(
+        "Изпратихте профила за преглед." if current.role == "specialist" else "Промените са запазени.",
+        "profile_success",
+    )
     return redirect(url_for("auth.account"), code=303)
 
 
@@ -456,10 +519,17 @@ def render_account(account, *, profile=None, values=None, errors=None, settings_
     if profile is None:
         profile = get_profile(account.id)
     saved_values = {key: value for key, value in profile.items() if value is not None}
+    review = latest_profile_review(account.id) if account.role == "specialist" else None
+    editor_values = {**saved_values, "display_name": account.display_name}
+    if review and review["status"] in ("pending", "rejected"):
+        editor_values.update(review["details"])
     return render_template(
         "account.html",
         account=account,
-        values={**saved_values, "display_name": account.display_name} if values is None else values,
+        values=editor_values if values is None else values,
+        approved_profile={**saved_values, "display_name": account.display_name},
+        review=review,
+        delivery_labels=DELIVERY_LABELS,
         email=saved_values.get("email", ""),
         errors=errors,
         settings_error=settings_error,
@@ -575,7 +645,7 @@ def login():
         return render_login("Невалиден имейл или парола.", email=fields.email, status=401)
 
     session.clear()
-    filter_keys = ("day", "kind", "specialist", "time", "other_than")
+    filter_keys = ("day", "kind", "specialist", "time", "other_than", "delivery")
     filters = {key: request.args[key] for key in filter_keys if key in request.args}
     response = redirect(url_for("slots.dashboard", **filters), code=303)
     response.set_cookie(

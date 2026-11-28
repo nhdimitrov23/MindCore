@@ -28,6 +28,26 @@
             <dt>Курс</dt>
             <dd>{{ application.study_year }}</dd>
           </dl>
+          {% if application.status == "pending" %}
+            <p>Докато чакаме прегледа, можете да използвате всички функции за участници.</p>
+          {% elif application.status == "approved" %}
+            <section aria-labelledby="volunteer-listing">
+              <h3 id="volunteer-listing">Публичен профил на доброволец</h3>
+              <p>При включване в каталога се виждат името от профила, университетът и курсът ви.</p>
+              {% for message in get_flashed_messages(category_filter=["volunteer_success"]) %}
+                <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+              {% endfor %}
+              <form method="post" action="{{ url_for('community.volunteer_listing') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="action action-secondary" name="listed" value="{{ 'no' if application.listed else 'yes' }}">
+                  {{ 'Скрийте профила от каталога' if application.listed else 'Покажете профила в каталога' }}
+                </button>
+              </form>
+              {% if application.listed %}
+                <a href="{{ url_for('slots.therapist_map', profile='volunteer') }}">Към каталога на доброволците</a>
+              {% endif %}
+            </section>
+          {% endif %}
         {% elif eligible %}
           <p id="volunteer-form-purpose">Екипът, който разглежда кандидатурата, вижда името и имейла от профила ви, университета и курса ви.</p>
           <form class="form-stack" method="post" aria-describedby="volunteer-form-purpose{% if error %} application-error{% endif %}" data-pending-message="Изпращане…">
@@ -44,7 +64,7 @@
         {% else %}
           <p>Влезте с профил на участник, за да кандидатствате и да проверите статуса си.</p>
           <a class="action action-primary" href="{{ url_for('auth.login') }}">Влезте</a>
-          <a class="action action-secondary" href="{{ url_for('auth.signup') }}">Регистрирайте се</a>
+          <a class="action action-secondary" href="{{ url_for('auth.signup', role='volunteer') }}">Регистрирайте се</a>
         {% endif %}
       </section>
     </div>

@@ -28,10 +28,18 @@
       <section id="main-content" tabindex="-1" aria-labelledby="profile-heading">
         <h1 id="profile-heading">Моят профил</h1>
         {% if specialist %}
-          {% if account.status == 'pending' %}
-            <p>Профилът ви очаква одобрение. Попълнете данните по-долу. След одобрение ще можете да публикувате часове.</p>
+          {% include "specialist_review_status.html" %}
+          {% if account.status == 'active' and review and review.status in ['pending', 'rejected'] %}
+            <details class="workspace-panel">
+              <summary>Текущ публичен профил</summary>
+              <p><strong>{{ approved_profile.display_name }}</strong> · {{ delivery_labels[approved_profile.get('delivery', 'in_person')] }}</p>
+              <p>{{ approved_profile.get('qualification', '') }}</p>
+              <p>{{ approved_profile.get('city', '') }}{% if approved_profile.office_address %} · {{ approved_profile.office_address }}{% endif %}</p>
+              {% if approved_profile.office_directions %}<p>{{ approved_profile.office_directions }}</p>{% endif %}
+            </details>
           {% endif %}
-          <p>След одобрение в публичния каталог могат да се виждат името и квалификацията ви, както и градът, адресът и маркерът на кабинета.</p>
+        {% else %}
+          <p><a href="{{ url_for('community.volunteer') }}">Доброволчество и статус на кандидатурата</a></p>
         {% endif %}
         {% for message in get_flashed_messages(category_filter=["profile_success"]) %}
           <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
@@ -42,7 +50,7 @@
           </ul>
         {% endif %}
         <form class="form-stack" method="post" action="{{ url_for('auth.account') }}"
-              data-pending-message="Запазване на профила…">
+              data-pending-message="{{ 'Изпращане за преглед…' if specialist else 'Запазване на профила…' }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label for="display-name">Име</label>
           <input id="display-name" name="display_name" value="{{ values.display_name|default('') }}"
@@ -55,14 +63,26 @@
             <small id="participant-city-hint">Използваме града за подреждане на специалистите и за началния изглед на картата.</small>
           {% endif %}
           {% if specialist %}
+            <label for="qualification">Квалификация</label>
+            <input id="qualification" name="qualification" value="{{ values.qualification|default('') }}"
+                   maxlength="300" required{% if errors and 'qualification' in errors %} aria-invalid="true"{% endif %}>
+            <label for="profile-delivery">Формат на срещите</label>
+            <select id="profile-delivery" name="delivery">
+              {% for key, label in delivery_labels.items() %}
+                <option value="{{ key }}"{% if key == values.get('delivery', 'in_person') %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <fieldset id="office-fields" class="form-stack">
+            <legend>Кабинет за присъствени срещи</legend>
             <label for="office-address">Публичен адрес на кабинета</label>
             <input id="office-address" name="office_address" value="{{ values.office_address|default('') }}"
                    aria-describedby="office-address-hint" maxlength="240"
                    {% if errors and 'office_address' in errors %}aria-invalid="true"{% endif %}>
-            <small id="office-address-hint">Адресът е нужен, ако добавите маркер на картата.</small>
-            <label for="qualification">Квалификация</label>
-            <input id="qualification" name="qualification" value="{{ values.qualification|default('') }}"
-                   maxlength="300" required{% if errors and 'qualification' in errors %} aria-invalid="true"{% endif %}>
+            <small id="office-address-hint">Адресът е нужен, ако добавите указания или маркер. При изцяло онлайн срещи полето е скрито.</small>
+            <label for="office-directions">Вход, етаж и указания (по желание)</label>
+            <input id="office-directions" name="office_directions" maxlength="240"
+                   value="{{ values.office_directions|default('') }}" placeholder="Напр. вход Б, етаж 2, кабинет 204"
+                   {% if errors and 'office_directions' in errors %}aria-invalid="true"{% endif %}>
             <p id="office-map-hint">
               По желание изберете мястото на кабинета на картата. Натиснете върху мястото или преместете
               картата със стрелките и изберете мястото в центъра. С + и − променяте мащаба.
@@ -82,8 +102,9 @@
             </div>
             <p id="office-pin-status" role="status"></p>
             <noscript><p>За избор на кабинет на картата включете JavaScript.</p></noscript>
+            </fieldset>
           {% endif %}
-          <button class="action action-primary" type="submit">Запазване на профила</button>
+          <button class="action action-primary" type="submit">{{ 'Изпратете за преглед' if specialist else 'Запазване на профила' }}</button>
           <span class="form-status" role="status"></span>
         </form>
       </section>

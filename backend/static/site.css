@@ -274,6 +274,18 @@ a {
   max-inline-size: 26rem;
 }
 
+.form-stack[hidden] {
+  display: none;
+}
+
+#volunteer-signup,
+#office-fields {
+  border: 1px solid #bdbab4;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
 .form-stack label {
   font-weight: 650;
 }

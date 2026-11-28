@@ -56,6 +56,17 @@ class MilestoneThreeTests(DatabaseTestCase):
 
     def publish(self, client, kind, offset=0):
         start = self.start + timedelta(hours=2 * offset)
+        if kind == "sponsored":
+            # Existing sponsored slots remain usable after publishing this kind is disabled.
+            with db.connect() as connection:
+                return connection.execute(
+                    """
+                    INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
+                    SELECT id, %s, %s, 'sponsored' FROM accounts WHERE email = 'specialist@dead-air.example'
+                    RETURNING id
+                    """,
+                    (start, start + timedelta(hours=1)),
+                ).fetchone()[0]
         response = client.post(
             "/slots",
             data={
@@ -118,7 +129,8 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertRegex(empty, r"<dt>Наличност във фонда</dt>\s*<dd>400 €</dd>")
         self.assertRegex(empty, r"<dt>Финансирани резервации</dt>\s*<dd>0</dd>")
         publish_form = specialist.get("/slots").get_data(as_text=True)
-        for kind in types:
+        self.assertNotIn('value="sponsored"', publish_form)
+        for kind in ("standard", "reduced", "specialist_donated"):
             self.assertIn(f'value="{kind}"', publish_form)
 
         person = self.login("person")

@@ -46,13 +46,32 @@
             <li>
               <div>
                 <strong>{{ "Ваучер за първа среща" if offer.kind == "voucher" else ("Отстъпка " ~ offer.discount_percent ~ "% " ~ scopes[offer.scope]) }}</strong>
-                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% endif %}</p>
+                {% if offer.draw_budget_cents and offer.kind == 'discount' %}<p>Максимална отстъпка {{ offer.draw_budget_cents|euro }}</p>{% endif %}
+                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% elif offer.expired %} · Изтекъл{% endif %}</p>
               </div>
               <code>{{ offer.code }}</code>
             </li>
           {% endfor %}
         </ul>
       {% else %}<p class="empty-state">Кодовете, издадени за вашия профил, ще се покажат тук.</p>{% endif %}
+    </section>
+    <section id="draw" class="workspace-section workspace-panel" aria-labelledby="draw-heading">
+      <h2 id="draw-heading">Седмичен жребий за подкрепа</h2>
+      <p>Включете се веднъж за седмицата. Според наличния демо фонд жребият избира до един ваучер за първа среща и до един код за {{ draw_percent }}% отстъпка за час или пакет (до {{ draw_limit|euro }}).</p>
+      <p>Седмицата приключва в понеделник в 00:00 UTC. Първата проверка след това тегли резултата. Спечелените кодове са в секцията по-горе и важат 14 дни.</p>
+      {% if joined %}<p role="status">Участвате в текущия жребий.</p>{% endif %}
+      {% if past_entry %}
+        <p>{% if not past_entry.completed_at %}Имате приключила седмица за проверка.
+           {% elif past_entry.won %}Спечелихте код в последния си жребий.
+           {% else %}Нямате спечелен код от последния си жребий.{% endif %}</p>
+      {% endif %}
+      {% if not joined or (past_entry and not past_entry.completed_at) %}
+        <form method="post" action="{{ url_for('checkout.draw') }}" class="dashboard-links">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if not joined %}<button class="action action-primary" name="action" value="join">Включете се тази седмица</button>{% endif %}
+          {% if past_entry and not past_entry.completed_at %}<button class="action action-secondary" name="action" value="check">Проверете резултата</button>{% endif %}
+        </form>
+      {% endif %}
     </section>
   </div>
 </main>

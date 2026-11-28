@@ -98,6 +98,8 @@ class MilestoneTwoTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(2, "Демо специалист", "specialist")),
             patch("backend.slots.get_specialist_slots", return_value=[]),
+            patch("backend.auth.get_profile", return_value={}),
+            patch("backend.auth.latest_profile_review", return_value=None),
             patch("backend.slots.create_slot", side_effect=[1, None, 1, None]) as publish,
         ):
             token = form_token(self.client.get("/slots"))

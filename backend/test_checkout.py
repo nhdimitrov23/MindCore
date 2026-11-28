@@ -67,13 +67,13 @@ class ParticipantCheckoutTests(DatabaseTestCase):
 
     def test_first_voucher_requires_checkout_and_is_only_used_on_success(self):
         self.issue("FIRST-DEMO", "voucher")
-        first = self.publish_slot("sponsored")
+        first = self.publish_slot()
         path = f"/checkout/slots/{first}"
         response = self.person.post(f"/slots/{first}/reserve", data={
             "csrf_token": form_token(self.person.get("/slots")),
         })
         self.assertEqual(response.location, path)
-        self.assertEqual(prepare_checkout(self.person, path)[0].status_code, 409)
+        self.assertIn("41 €", prepare_checkout(self.person, path)[0].get_data(as_text=True))
 
         declined = self.payment(self.checkout(path, voucher="first-demo"), "declined")
         self.assertEqual(declined.status_code, 303)

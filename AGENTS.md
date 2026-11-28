@@ -24,10 +24,10 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 
 ## Current workflows
 
-- The homepage links to sign-in, registration, the specialist map, session types, and volunteering. Registration requires a self-reported 18+ confirmation and offers participant and specialist roles. Email ownership remains unverified.
-- Specialists land on the Hours tab and edit their details and public office pin on the Profile tab. Pending specialists can edit their profiles. Admin approval is required before specialists can publish or appear in the participant directory.
-- Participants browse a UTC month calendar and select a day to see available appointments. The month arrows update just the calendar and keep the selected date and filters in place. Participants can request another time from a specialist or check other specialists at the same UTC start time. Booking chat is limited to the participant and specialist on that booking.
-- Participants can redeem eligible first-session vouchers, use discount codes, and purchase specialist-specific packages. The €1 platform fee applies once per paid participant checkout. A first-session voucher leaves €1 due, and donated appointments and redeemed package credits have no charge.
+- The homepage links to sign-in, registration, the specialist map, session types, and volunteering. Adults can register as participants, specialists, or volunteer applicants. Applicants have participant access and can opt into the separate volunteer directory after approval. Email ownership remains unverified.
+- Specialists submit their name, qualifications, meeting formats and public office details for administrator review. Approved details drive the directory and available publication formats. Online-only profiles carry no office details. Specialists see the review status on Profile and Hours.
+- Participants browse a UTC month calendar and select a day to see available appointments. The month arrows update just the calendar and keep the selected date and filters in place. Both the directory and availability support online and in-person filters. Booking chat is limited to the participant and specialist on that booking.
+- Participants can enter a weekly draw, redeem a first-session voucher or discount code, and buy specialist-specific packages. The first results check after the UTC week ends runs the draw against the available simulated sponsor budget. The €1 platform fee applies once per paid participant checkout. A first-session voucher leaves €1 due. Donated appointments and redeemed package credits have no charge.
 - Specialists can see who booked and when and cancel upcoming slots. Cancellation keeps the booking record, restores any reserved sponsor funds, and releases an applied offer or prepaid credit where applicable. Sponsors can add simulated contributions and view their own balance, contribution history, and aggregate funding activity.
 - Admins review specialist and volunteer applications, view upcoming appointments, create sponsor accounts, and record budget adjustments. They can also issue account-specific vouchers and discount codes and publish specialist packages. Removing an account revokes access and keeps linked booking and funding records.
 
@@ -44,7 +44,7 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 Use PostgreSQL in Docker for persistence from the first database milestone.
 Compose reads `POSTGRES_PASSWORD` and `DEAD_AIR_APP_PASSWORD` from the local `.env`.
 Dead Air reads `DATABASE_URL` from the project’s private `.env`. An exported value takes precedence. Apply pending database migrations before running the app.
-A fresh seed creates fictional accounts and the sponsor fund. To rehearse a sponsored booking, create a demo administrator, issue a first-session voucher to the demo participant, and publish a future sponsored slot.
+A fresh seed creates fictional accounts and the sponsor fund. For a same-day rehearsal, a demo administrator can issue a first-session voucher to the demo participant. Publish a future standard slot and apply the voucher at checkout.
 Use Windows CMD on Windows and Bash or Fish on Arch Linux. The jury demo targets Arch Linux.
 Before the demo, document and verify Arch Linux setup in README.md.
 Cover runtime versions, Docker installation and PostgreSQL container startup, a dedicated local database and role,

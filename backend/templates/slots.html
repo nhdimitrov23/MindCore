@@ -10,13 +10,13 @@
 {% macro participant_price(cents, label="Общо дължимо") %}
   <p class="slot-prices"><span class="price-label">{{ label }}</span><strong>{{ cents|euro }}</strong></p>
 {% endmacro %}
-{% macro therapist_slot_list(items, empty_text, booking_types) %}
+{% macro therapist_slot_list(items, empty_text, booking_types, delivery_labels) %}
   {% if items %}
     <ul class="slot-list">
       {% for slot in items %}
         <li>
           <div class="slot-content">
-            <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
+            <strong class="slot-kind">{{ booking_types[slot.kind].label }} · {{ delivery_labels[slot.delivery] }}</strong>
             <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
             {% if slot.booking_id %}<p>Резервирал участник: <strong>{{ slot.participant }}</strong> · № {{ slot.booking_id }}</p>{% endif %}
           </div>
@@ -62,6 +62,7 @@
               <a href="#available-heading">Запазете час</a>
               <a href="{{ url_for('slots.therapist_map') }}">Карта</a>
               <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
+              <a href="{{ url_for('community.volunteer') }}">Доброволчество</a>
             {% endif %}
           </nav>
         {% endif %}
@@ -100,6 +101,7 @@
         <div class="dashboard-grid">
           <section class="workspace-section workspace-panel" aria-labelledby="publish-heading">
             <h2 id="publish-heading">Публикуване на час</h2>
+            {% include "specialist_review_status.html" %}
             {% if account.status == "pending" %}
               <p class="empty-state">Можете да публикувате часове след одобрение от администратор.</p>
               <a class="action action-primary" href="{{ url_for('auth.account') }}">Към профила за одобрение</a>
@@ -109,10 +111,21 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label for="kind">Вид на часа</label>
                 <select id="kind" name="kind" required>
-                  {% for kind, rates in booking_types.items() %}
-                    <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
+                  {% for kind in publishable_kinds %}
+                    <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ booking_types[kind].label }}</option>
                   {% endfor %}
                 </select>
+                {% if approved_delivery == 'both' %}
+                  <label for="slot-delivery">Формат</label>
+                  <select id="slot-delivery" name="delivery" required>
+                    {% for format in ['in_person', 'online'] %}
+                      <option value="{{ format }}"{% if values.get('delivery') == format %} selected{% endif %}>{{ delivery_labels[format] }}</option>
+                    {% endfor %}
+                  </select>
+                {% else %}
+                  <input type="hidden" name="delivery" value="{{ approved_delivery }}">
+                  <p>Формат: {{ delivery_labels[approved_delivery] }}</p>
+                {% endif %}
                 <div class="field-grid">
                   <div>
                     <label for="starts_at">Начало (UTC)</label>
@@ -130,13 +143,13 @@
           </section>
           <section class="workspace-section workspace-panel" aria-labelledby="booked-heading">
             <h2 id="booked-heading">Предстоящи резервации</h2>
-            {{ therapist_slot_list(slots|selectattr("booking_id")|list, "Все още нямате предстоящи резервации.", booking_types) }}
+            {{ therapist_slot_list(slots|selectattr("booking_id")|list, "Все още нямате предстоящи резервации.", booking_types, delivery_labels) }}
           </section>
         </div>
         <div class="dashboard-grid workspace-section">
           <section class="workspace-section workspace-panel" aria-labelledby="published-heading">
             <h2 id="published-heading">Свободни и отменени часове</h2>
-            {{ therapist_slot_list(slots|rejectattr("booking_id")|list, "Все още няма публикувани бъдещи часове.", booking_types) }}
+            {{ therapist_slot_list(slots|rejectattr("booking_id")|list, "Все още няма публикувани бъдещи часове.", booking_types, delivery_labels) }}
           </section>
         </div>
 
@@ -159,6 +172,13 @@
                   <option value="">Всички специалисти</option>
                   {% for therapist in therapists if therapist.id != filter_values.other_than %}
                     <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name }}{% if therapist.city %} · {{ therapist.city }}{% endif %}</option>
+                  {% endfor %}
+                </select>
+                <label for="filter-delivery">Формат</label>
+                <select id="filter-delivery" name="delivery">
+                  <option value="">Всички формати</option>
+                  {% for format in ['in_person', 'online'] %}
+                    <option value="{{ format }}"{% if filter_values.delivery == format %} selected{% endif %}>{{ delivery_labels[format] }}</option>
                   {% endfor %}
                 </select>
                 <div class="field-grid">
@@ -188,7 +208,7 @@
             {% if selected_therapist %}
               <div class="dashboard-links">
                 <a href="{{ url_for('scheduling.request_time', specialist_id=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time')) }}">Поискайте друг час от {{ selected_therapist.display_name }}</a>
-                <a href="{{ url_for('slots.dashboard', other_than=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time'), kind=filter_values.get('kind'), _anchor='available-heading') }}">Проверете други специалисти</a>
+                <a href="{{ url_for('slots.dashboard', other_than=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time'), kind=filter_values.get('kind'), delivery=filter_values.get('delivery'), _anchor='available-heading') }}">Проверете други специалисти</a>
               </div>
             {% endif %}
           </section>
@@ -201,6 +221,9 @@
                     <div class="slot-content">
                       <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
                       <p class="slot-specialist">{{ slot.specialist }}</p>
+                      <p>{{ delivery_labels[slot.delivery] }}{% if slot.delivery == 'in_person' and slot.office_address %} · {{ slot.city }}, {{ slot.office_address }}{% endif %}</p>
+                      {% if slot.delivery == 'in_person' and slot.office_directions %}<p>{{ slot.office_directions }}</p>{% endif %}
+                      {% if slot.delivery == 'online' and not slot.cancelled_at %}<p>Уговорете връзката в разговора към резервацията.</p>{% endif %}
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
                       {% if slot.booking_id %}<p>Резервация № {{ slot.booking_id }}</p>{% endif %}
                       {% if not slot.cancelled_at %}

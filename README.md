@@ -288,9 +288,9 @@ Start the app in that terminal:
 python -m flask --app backend.main run --host 127.0.0.1 --port 8000
 ```
 
-The homepage links to sign-in, registration, session types, the therapist map, and volunteering. Adults can register as participants or therapists. Participants edit their profile from their dashboard. Therapists complete their profile and wait for administrator approval before publishing. Existing sample accounts can still sign in.
+The homepage links to sign-in, registration, session types, the therapist map, and volunteering. Adults can register as participants, therapists, or volunteer applicants. Volunteer applicants can book as participants while an administrator reviews their application. Approved volunteers can choose to appear in the volunteer directory.
 
-Approved therapists appear in the directory. Therapists can place a pin for their public office in the profile map. The public directory also supports therapists without a physical office. The interactive map loads on request and uses Leaflet and OpenStreetMap. The address list works without the map tiles. [Leaflet installation](https://leafletjs.com/download) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
+Therapists submit profile changes for administrator approval. The directory and appointment publishing use the last approved details. Therapists can offer online or in-person appointments, or both. In-person listings can show a public office pin and directions such as the entrance, floor, and office number. Online-only profiles have no office fields. The interactive map loads on request and uses Leaflet and OpenStreetMap. The address list works without the map tiles. [Leaflet installation](https://leafletjs.com/download) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
 
 Administrators can review therapist and volunteer applications, see upcoming bookings, create sponsor accounts and adjust their simulated budgets. Removing an account revokes access and keeps any linked history. Participants can find and book an appointment by therapist, UTC date, start time and booking type. They can ask one therapist for a new time or check others at the same time. A therapist can propose a published slot for the participant to book. Therapists see who booked and when, and can cancel before the start. The participant sees the cancellation on their dashboard, and sponsor funds reserved for the appointment are restored. Participants and therapists can open a private scheduling conversation from a shared booking.
 
@@ -318,12 +318,16 @@ Start PostgreSQL and Flask with the current migrations applied. For a fresh data
 
 1. At [Dead Air](http://127.0.0.1:8000/), sign in as the demo administrator and open **Ваучери, кодове и пакети**. Enter `person@dead-air.example` and an unused fictional code such as `DEMO-FIRST`. Select **Ваучер за първа среща** and click **Издайте**. Confirm the code appears under **Последно издадени кодове**. The voucher belongs to the selected participant. For a rehearsal on an existing database, use a fictional participant with no prior uncancelled booking and issue the code to that account.
 2. Select **Към администрацията**, sign out, and sign in as `sponsor@dead-air.example`. Note **Наличност във фонда** and **Финансирани резервации**. For the single-sponsor rehearsal, the fund needs at least €40.
-3. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot of type **Финансиран** and look for **Часът е публикуван.** Note the slot's UTC date and start time.
-4. Sign out and sign in as the participant. Select the slot's UTC date on the calendar and click its start time in the **Финансиран** group. Enter the code in **Ваучер за първа среща** and select **Прегледайте сумата**. Check that the session subtotal is €0 and the total due is the €1 platform fee.
+3. Sign out and sign in as `specialist@dead-air.example`. Publish a future UTC slot of type **Стандартен** and look for **Часът е публикуван.** Note the slot's UTC date and start time.
+4. Sign out and sign in as the participant. Select the slot's UTC date on the calendar and click its start time. Enter the code in **Ваучер за първа среща** and select **Прегледайте сумата**. Check that the session subtotal is €0 and the total due is the €1 platform fee.
 5. Select **Попълни демо карта** and then **Плати 1 €**. The receipt should show **Резервацията е потвърдена** and **Общо демо плащане** of €1. Select **Към резервациите** and check that the slot appears under **Вашите резервации**.
 6. Sign back in as the sponsor. For a fresh seed with one sponsor, the simulated balance should go from €400 to €360 and the funded count from 0 to 1. If several sponsors cover the booking, their balances should fall by €40 in total.
 
-The default simulated participant totals are €41 for a standard session (€40 base price plus €1 platform fee), €21 for a reduced session (€20 plus €1), €1 for a sponsored session with a first-session voucher, and €0 for a specialist-donated session.
+The default simulated participant totals are €41 for a standard session (€40 base price plus €1 platform fee), €21 for a reduced session (€20 plus €1), €1 with a first-session voucher, and €0 for a specialist-donated session. The therapist sees the appointment and its published type. Codes and the funding source appear only in the relevant participant and administrative views.
+
+### Try the weekly draw
+
+Sign in as a participant and open **Пакети, ваучери и кодове**. Join the draw once during the UTC week. The first results check after Monday 00:00 UTC randomly awards up to one first-session voucher and up to one 20% discount code capped at €20. The discount can be used on one paid appointment or package. A voucher requires eligibility for a first appointment. Awards belong to their recipients and expire after 14 days. The app sets aside enough simulated funds for each award and keeps the amount available if a future booking is cancelled. Use separate fictional applicants to demonstrate both awards. For a same-day checkout rehearsal, use the manual test voucher steps above.
 
 ### Jury rehearsal on Arch Linux
 

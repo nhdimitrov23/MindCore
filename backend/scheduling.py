@@ -83,7 +83,8 @@ def index():
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         requests = cursor.execute(
             """
-            SELECT r.id, r.specialist_id, r.preferred_at, s.starts_at AS offered_at, s.kind,
+            SELECT r.id, r.specialist_id, r.preferred_at, s.starts_at AS offered_at, s.delivery,
+                   CASE WHEN %(role)s = 'specialist' AND s.kind = 'sponsored' THEN 'standard' ELSE s.kind END AS kind,
                    r.preferred_at > now() AS can_compare,
                    person.display_name AS person, therapist.display_name AS therapist,
                    CASE
@@ -112,7 +113,7 @@ def index():
         if account.role == "specialist" and any(row["state"] == "pending" for row in requests):
             offer_slots = cursor.execute(
                 """
-                SELECT s.id, s.kind, s.starts_at
+                SELECT s.id, CASE WHEN s.kind = 'sponsored' THEN 'standard' ELSE s.kind END AS kind, s.starts_at, s.delivery
                 FROM slots AS s
                 WHERE s.specialist_id = %s AND s.starts_at > now() AND s.cancelled_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
@@ -124,10 +125,10 @@ def index():
     for row in requests:
         row["preferred_filters"] = time_filters(row["preferred_at"])
         if row["offered_at"] is not None:
-            row["offer_filters"] = time_filters(row["offered_at"])
+            row["offer_filters"] = {**time_filters(row["offered_at"]), "delivery": row["delivery"]}
     return render_template(
         "scheduling.html", account=account, requests=requests, offer_slots=offer_slots,
-        booking_types=slots.BOOKING_TYPES,
+        booking_types=slots.BOOKING_TYPES, delivery_labels=auth.DELIVERY_LABELS,
     )
 
 

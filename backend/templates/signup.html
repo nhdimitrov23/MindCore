@@ -20,14 +20,26 @@
             <legend>Тип профил</legend>
             <div class="signup-role-options">
               <label class="form-check" for="role-person">
-                <input id="role-person" name="role" type="radio" value="person"{% if role != 'specialist' %} checked{% endif %}>
+                <input id="role-person" name="role" type="radio" value="person"{% if role not in ['specialist', 'volunteer'] %} checked{% endif %}>
                 Търся подкрепа
               </label>
               <label class="form-check" for="role-specialist">
                 <input id="role-specialist" name="role" type="radio" value="specialist"{% if role == 'specialist' %} checked{% endif %}>
                 Аз съм специалист
               </label>
+              <label class="form-check" for="role-volunteer">
+                <input id="role-volunteer" name="role" type="radio" value="volunteer"{% if role == 'volunteer' %} checked{% endif %}>
+                Кандидатствам за доброволец
+              </label>
             </div>
+          </fieldset>
+          <fieldset class="form-stack" id="volunteer-signup">
+            <legend>За кандидатите за доброволци</legend>
+            <p>Тези данни се изпращат за преглед. Дотогава можете да ползвате профила като участник.</p>
+            <label for="signup-university">Университет</label>
+            <input id="signup-university" name="university" maxlength="120" value="{{ university|default('') }}">
+            <label for="signup-year">Курс</label>
+            <input id="signup-year" name="study_year" type="number" min="1" max="6" step="1" value="{{ study_year|default('') }}">
           </fieldset>
           <label for="email">Имейл</label>
           <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
