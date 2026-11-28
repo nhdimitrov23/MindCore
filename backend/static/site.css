@@ -1,0 +1,72 @@
+:root {
+  --ink: #0B0B0C;
+  --paper: #F2EFE8;
+  --signal: #C6FF3D;
+  --static: #9A9A9A;
+  --alert: #FF4A3D;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+[data-register="loud"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+[data-register="calm"] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+}
+
+.home {
+  box-sizing: border-box;
+  display: grid;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: 4rem 1.5rem;
+  place-items: center;
+}
+
+.content {
+  inline-size: min(100%, 48rem);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(3rem, 9vw, 6rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.system-status {
+  margin-block-start: 2.5rem;
+  border-inline-start: 4px solid var(--signal);
+  padding: 1.25rem;
+}
+
+.system-status h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.system-status p {
+  margin: 0.5rem 0 0;
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+
+@media (min-width: 40rem) {
+  .home {
+    padding-inline: 3rem;
+  }
+
+  .system-status {
+    padding-inline: 1.75rem;
+  }
+}

@@ -23,11 +23,11 @@ All four types use the same reservation workflow. Standard and reduced amounts g
 
 ## Architecture and security
 
-- Next.js JavaScript and JSX frontend, Flask backend, Pydantic request validation, and PostgreSQL persistence in Docker starting with M1. The next development computer and the local jury demo run Arch Linux. The README also documents Windows CMD setup.
+- One Flask application serves Jinja pages, plain CSS, and JSON routes. Use Pydantic for request validation and PostgreSQL in Docker for persistence. The next development computer and the local jury demo run Arch Linux. The README also documents Windows CMD setup.
 - Hash account passwords, use server-side sessions, and check roles and ownership at the API. Seed fictional accounts. Keep credentials outside the repo and list variable names only in the environment template.
 - Use a unique reservation constraint and one PostgreSQL transaction for the reservation and, when sponsored, the fund debit and ledger entry. Reject insufficient funds and overlapping attempts against the same slot.
 - Return sponsor totals only. Leave personal descriptions, patient histories, and real records out of the demo data and inputs.
-- Audit JavaScript and Python dependencies before the final submission. Keep `/health` working across milestones.
+- Audit Python dependencies before the final submission. Keep `/health` working across milestones.
 
 ## Milestones
 

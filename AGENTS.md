@@ -5,15 +5,14 @@ Dead Air turns a verified specialist's free slot into a funded, confidential boo
 It is a coordination platform: no therapy, no chatbot, no diagnoses, no urgent-case triage.
 Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
 Product copy: Bulgarian. Code, docs and commit messages: English.
-Stack: Next.js, React (JavaScript/JSX), Tailwind CSS; Python, Flask, Pydantic.
-Add Motion, GSAP and React Three Fiber only as docs/DESIGN.md allows.
+Stack: Python, Flask, Jinja templates, plain CSS, Pydantic, and PostgreSQL.
 
 ## Database and demo environment
 Use PostgreSQL in Docker for persistence from the first database milestone.
 Use Windows CMD on Windows and a shell on Arch Linux. The active development checkout and jury demo run on Arch Linux.
 Before the demo, document and verify Arch Linux setup in README.md.
 Cover runtime versions, Docker installation and PostgreSQL container startup, a dedicated local database and role,
-environment variables, migrations, demo seeding, starting both servers, and the full booking smoke test.
+environment variables, migrations, demo seeding, starting the Flask app, and the full booking smoke test.
 
 ## Jury rubric (check every milestone against it)
 A. Technical mastery and security, 30%. All code is written during the event; work started earlier scores 0.
