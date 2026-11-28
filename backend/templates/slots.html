@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Часове · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="Излизане…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="action action-secondary" type="submit">Изход</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </header>
+
+      <h1>{{ account.display_name }}</h1>
+      <p>Симулация с измислени профили и часове.</p>
+
+      {% if account.role == "specialist" %}
+        <section class="workspace-section" aria-labelledby="publish-heading">
+          <h2 id="publish-heading">Публикуване на стандартен час</h2>
+          {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+          <form class="form-stack" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="starts_at">Начало (UTC)</label>
+            <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
+            <label for="ends_at">Край (UTC)</label>
+            <input id="ends_at" name="ends_at" type="datetime-local" value="{{ values.get('ends_at', '') }}" required>
+            <button class="action" type="submit">Публикувайте часа</button>
+            <span class="form-status" role="status"></span>
+          </form>
+        </section>
+        <section class="workspace-section" aria-labelledby="published-heading">
+          <h2 id="published-heading">Публикувани часове</h2>
+          {% if slots %}
+            <ul class="slot-list">
+              {% for slot in slots %}
+                <li>
+                  <span>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</span>
+                  <strong>{{ "Резервиран" if slot.booked else "Свободен" }}</strong>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p>Все още няма публикувани бъдещи часове.</p>
+          {% endif %}
+        </section>
+
+      {% elif account.role == "person" %}
+        <section class="workspace-section" aria-labelledby="available-heading">
+          <h2 id="available-heading">Свободни стандартни часове</h2>
+          {% if slots %}
+            <ul class="slot-list">
+              {% for slot in slots %}
+                <li>
+                  <div>
+                    <strong>{{ slot.specialist }}</strong>
+                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                  </div>
+                  <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="action" type="submit" aria-label="Резервирайте часа на {{ slot.starts_at|slot_time }}">Резервирайте</button>
+                    <span class="form-status" role="status"></span>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p>В момента няма свободни стандартни часове.</p>
+          {% endif %}
+        </section>
+        <section class="workspace-section" aria-labelledby="reservations-heading">
+          <h2 id="reservations-heading">Вашите резервации</h2>
+          {% if reservations %}
+            <ul class="slot-list">
+              {% for slot in reservations %}
+                <li>
+                  <div>
+                    <strong>{{ slot.specialist }}</strong>
+                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                  </div>
+                  <strong>Резервиран</strong>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p>Все още нямате резервации.</p>
+          {% endif %}
+        </section>
+
+      {% else %}
+        <section class="workspace-section" aria-labelledby="sponsor-heading">
+          <h2 id="sponsor-heading">Спонсорство</h2>
+          <p>Демо профилът е активен. Финансираните резервации ще се появят тук, когато функцията е готова.</p>
+        </section>
+      {% endif %}
+    </div>
+  </main>
+{% endblock %}

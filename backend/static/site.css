@@ -70,3 +70,180 @@ h1 {
     padding-inline: 1.75rem;
   }
 }
+
+a {
+  color: inherit;
+}
+
+:where(a, button, input):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+.action {
+  align-items: center;
+  background: var(--ink);
+  border: 2px solid transparent;
+  border-radius: 0.25rem;
+  color: var(--paper);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-weight: 650;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding: 0.45rem 0.95rem;
+  text-decoration: none;
+}
+
+.action:focus-visible {
+  outline-color: var(--ink);
+}
+
+.action[aria-disabled="true"] {
+  cursor: wait;
+}
+
+.action-secondary {
+  background: transparent;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.home-action {
+  background: var(--signal);
+  color: var(--ink);
+  margin-block-start: 1.5rem;
+}
+
+.home-action:focus-visible {
+  outline-color: var(--signal);
+}
+
+.workspace {
+  box-sizing: border-box;
+  min-block-size: 100vh;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.workspace-content {
+  margin-inline: auto;
+  max-inline-size: 58rem;
+}
+
+.workspace h1 {
+  font-size: clamp(2rem, 7vw, 4rem);
+  margin-block-start: 2rem;
+}
+
+.workspace h2 {
+  margin-block-start: 0;
+}
+
+.workspace-header,
+.slot-list li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  justify-content: space-between;
+}
+
+.workspace-header {
+  border-block-end: 1px solid #bdbab4;
+  padding-block-end: 1rem;
+}
+
+.brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+}
+
+.login-layout {
+  display: grid;
+  gap: 2rem;
+}
+
+.demo-accounts,
+.workspace-section {
+  border-block-start: 1px solid #bdbab4;
+  margin-block-start: 2rem;
+  padding-block-start: 1.5rem;
+}
+
+.demo-accounts dd {
+  margin: 0.25rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+
+.demo-accounts dt {
+  font-weight: 650;
+}
+
+.form-stack {
+  align-items: start;
+  display: grid;
+  gap: 0.55rem;
+  justify-items: start;
+  max-inline-size: 26rem;
+}
+
+.form-stack label {
+  font-weight: 650;
+}
+
+.form-stack input:not([type="hidden"]) {
+  background: #fff;
+  border: 1px solid #625e58;
+  border-radius: 0.25rem;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.5rem;
+}
+
+.form-stack input + label,
+.form-stack button {
+  margin-block-start: 0.5rem;
+}
+
+.form-error {
+  border-inline-start: 4px solid var(--ink);
+  font-weight: 650;
+  padding-inline-start: 0.75rem;
+}
+
+.form-status:not(:empty) {
+  display: block;
+  padding-block-start: 0.35rem;
+}
+
+.slot-list {
+  list-style: none;
+  padding: 0;
+}
+
+.slot-list li {
+  border-block-end: 1px solid #bdbab4;
+  padding-block: 0.85rem;
+}
+
+.slot-list p {
+  margin-block: 0.25rem 0;
+}
+
+@media (min-width: 44rem) {
+  .login-layout {
+    grid-template-columns: 1.2fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}

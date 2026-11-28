@@ -1,52 +1,50 @@
 ## Where we are
 
-Dead Air has completed M1, the PostgreSQL foundation. Compose creates the application database and dedicated role, and the project can apply migrations and seed fictional data. One Flask process renders the Bulgarian status page and serves health JSON. The current local volume has no persistent demo accounts. M2 is the next feature milestone.
+M2 provides the first working booking flow in Flask. The three fictional accounts sign in with PostgreSQL-backed sessions. A specialist can publish a standard appointment, and a person can reserve it. The Bulgarian health page and JSON endpoint remain available from the same server.
 
 ## Works and verified
 
-- Validated the Compose setup and verified the non-superuser `dead_air_app` on `dead_air`. The live database has the `001_initial.sql` migration applied.
-- All six tests passed with `python -m unittest backend.test_api backend.test_database -v` against the live PostgreSQL container. They cover the Flask homepage, stylesheet, and health JSON, plus repeatable database setup, database identity, and rejection of a second reservation for one slot. Database tests remove their temporary schema.
-- Ruff and `python -m pip check` passed. A single Flask server served the Bulgarian page in Chromium, the stylesheet at `/static/site.css`, and HTTP 200 with `{"status":"ok"}` at `/health`.
+- Ruff and dependency consistency checks passed in the Windows validation environment. The Python modules, Jinja templates, and static assets loaded successfully.
+- All 14 tests in the API, M2, and database suites passed against a temporary PostgreSQL 18.7 instance using the dedicated application role. The test covered login for all three roles, form protection, role failures, overlapping specialist slots, session revocation on logout, and two simultaneous reservations for one slot. Exactly one reservation succeeded.
+- Chromium verified the rendered forms with fixture responses at a mobile viewport. Keyboard focus, loading feedback, empty states, contrast, and reduced motion passed the checks. The status page and `/health` also passed their Flask tests.
 
 ## Broken or unfinished
 
-- Apply migrations and run the interactive seed with an operator-chosen demo password on the receiving computer. The current local volume has zero persistent demo accounts. Seed reruns preserve existing rows and balances.
-- Sign-in, role enforcement, published slots, bookings, and sponsor totals are absent from the running app. Use the verified health flow until M2 and M3 are complete.
-- Windows CMD setup is documented and needs a run on the receiving computer if it uses Windows. Before final submission, run the Python dependency advisory audit. `pip check` verifies dependency consistency.
+- The sponsored booking and sponsor totals belong to M3. The sponsor screen currently confirms access to the fictional role and explains that funding is upcoming.
+- The persistent database on the demo laptop still needs its own migration, fictional seed, and browser walkthrough. The temporary test database was stopped at the end of validation.
+- The Python advisory audit and the final live demo rehearsal are due before submission.
 
 ## Exact next task
 
-1. Reproduce M1 on the new computer using the [README](../README.md). Connect with the dedicated role, apply migrations, seed the three fictional accounts, rerun the database tests, and open the Flask homepage.
-2. After approval, implement **M2 — Accounts, slots and reservations (5 hours)**. Wire Flask routes in `backend/main.py`, reuse `backend/db.py`, and plan `backend/auth.py` and `backend/slots.py` for sign-in and reservations. Add `backend/migrations/002_sessions.sql` if sessions need a table. Add integration tests under `backend/` and Bulgarian screens under `backend/templates/` with plain CSS under `backend/static/`.
-3. All three seeded roles must sign in with server-side sessions. The app must reject unauthenticated or wrong-role requests, let a specialist publish a slot, let a person reserve it once, and reject a repeat reservation. Verify keyboard operation, focus, and feedback states. Session and form protection, ownership checks, and concurrent reservations are the main risks. Keep the existing database uniqueness constraint. See the [approved specification](SPEC.md).
+1. Sync the checkout and prepare the local PostgreSQL database using the README when the database setup resumes. Run migrations and the fictional seed, then run the API, M2, and database tests below.
+2. After approval, implement M3 using the existing PostgreSQL connection and reservation code. Add sponsored and remaining appointment types, debit the shared fund and insert its ledger entry in the same transaction as the sponsored reservation, and expose aggregate funding totals to the sponsor role.
+3. Acceptance requires a funded reservation to debit the simulated fund once, reject insufficient funds and repeat booking attempts, and update sponsor totals while keeping the M2 standard booking flow working.
 
 ## Decisions made since the last handoff
 
-- Keep one PostgreSQL Compose service and named volume. On an empty volume it creates `dead_air` and assigns ownership to the dedicated non-superuser `dead_air_app`.
-- Run database regression tests in a disposable schema in that same database to protect persistent demo accounts and balances.
-- Serve pages, CSS, and JSON routes from one Flask process. See [DECISIONS.md](DECISIONS.md).
+- Store opaque session-token digests and expiries in PostgreSQL. The signed Flask cookie holds the form-protection token. Session data and role checks remain on the server.
+- M2 publishes and books a simulated standard slot. The availability form and listings show UTC until the appointment experience supports local time explicitly.
+- Keep Flask and Jinja as the application. Shared controls use the calm register and plain CSS.
 
 ## Environment
 
-- Verified on Arch with Git 2.56.1, Python 3.14.10, Docker CLI 29.10.1, Docker Compose 5.8.1, and PostgreSQL 18.7. Python app versions are Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Local lint used Ruff 0.17.6.
-- The next computer needs a GitHub account with access to the private repo, Git, Python 3.14, and Docker with Compose 2.23.1 or later for the database. Use the platform steps in the [README](../README.md). Initial setup needs network access to fetch Python packages and the database image.
-- Create a private local `.env` from `.env.example`. Database variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. Set `DATABASE_URL` in the terminal that runs the database commands. Choose a separate password of at least 12 characters for the fictional account seed.
-- From the clone root, create and activate the Python virtual environment using the README. Run `python -m pip install -r backend/requirements.txt`, `python -m pip check`, and `python -m unittest backend.test_api -v`. With PostgreSQL running, run `python -m backend.db migrate`, `python -m backend.db seed`, and `python -m unittest backend.test_database -v`. Rerun migration and seed to verify repeatability.
+- Tested on Windows with Python 3.14, Flask 3.1.3, Pydantic 2.14.3, Psycopg 3.3.9, and PostgreSQL 18.7. The active checkout uses the dependencies in the README.
+- Environment variable names are POSTGRES_PASSWORD, DEAD_AIR_APP_PASSWORD, and DATABASE_URL. Set DATABASE_URL in the shell running migrations, tests, and Flask. Keep the local role and fictional demo passwords private.
+- With the Python virtual environment active and PostgreSQL running, use these commands from the repository root.
+
+    python -m backend.db migrate
+    python -m backend.db seed
+    python -m unittest backend.test_api backend.test_m2 backend.test_database -v
+    python -m flask --app backend.main run --host 127.0.0.1 --port 8000
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The pushed backend change before the single-server migration is `2f1c5c0cd51d6cf35b76b1476d284e64cdb9c77b`. Check `git rev-parse HEAD` and `git rev-parse origin/main` after syncing.
-- Latest verified demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. It marks the health foundation.
-- Local-only items include `.env`, database and demo passwords, the PostgreSQL volume, and the Python virtual environment.
+- Repository https://github.com/nhdimitrov23/liberhack.git, branch main. The verified base for the M2 changes was 58265b6d34b9501747a630ca417ae55269efa66a. Check the current checkpoint SHA and compare it to origin/main after fetching.
+- The latest full demo tag is demo-ok-1 at 327badf4842e813d990b307aa12efee19d9a4b88. It marks the health foundation.
+- The database volume, local environment file, and passwords stay on each computer. Follow the README to recreate them.
 
 ## Demo status
 
-**Full booking and funding demo: No.** The intended sequence is specialist sign-in and slot publishing, person sign-in and sponsored booking, then sponsor sign-in to see updated totals. Those steps need M2 and M3.
+**M2 standard booking:** The end-to-end Flask flow passed against real PostgreSQL. On a seeded laptop, open [Dead Air](http://127.0.0.1:8000/). Sign in as the demo specialist, publish a future UTC slot, and sign out. Sign in as the demo person, reserve the slot, and confirm it appears under **Вашите резервации**. A repeated reservation returns an unavailable message. Sign in as the demo sponsor to verify the sponsor role.
 
-**Foundation health demo: Yes.** With the virtual environment active, run this from the clone root.
-
-```text
-python -m flask --app backend.main run --host 127.0.0.1 --port 8000
-```
-
-Open [Dead Air](http://127.0.0.1:8000/) and confirm **Приложението работи.** Check [the health endpoint](http://127.0.0.1:8000/health) for `{"status":"ok"}`. Both routes are available before setting up PostgreSQL.
+**Full sponsored booking and updated sponsor totals:** Pending M3. The health check remains available at [the local JSON endpoint](http://127.0.0.1:8000/health).

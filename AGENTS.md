@@ -5,11 +5,17 @@ Dead Air turns a verified specialist's free slot into a funded, confidential boo
 It is a coordination platform: no therapy, no chatbot, no diagnoses, no urgent-case triage.
 Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
 Product copy: Bulgarian. Code, docs and commit messages: English.
-Stack: Python, Flask, Jinja templates, plain CSS, Pydantic, and PostgreSQL.
+
+## Technology stack
+
+- Use Python and Flask for the application server and JSON routes. Render HTML with Jinja and style it with plain CSS.
+- Validate inputs with Pydantic. Use Psycopg for PostgreSQL access, Docker Compose for the local database, and Python unittest for tests.
+- Use CSS for routine animations and respect reduced-motion preferences. In M4, consider React only for an isolated browser animation component when the effect needs client-side state. Flask still serves the page.
+- The current stack excludes Next.js, FastAPI, Tailwind CSS, a separate frontend server, and a Node.js application runtime. Keep any optional React build tooling scoped to the animation component.
 
 ## Architecture and local ports
 
-- The project moved from a split Next.js frontend and FastAPI API to one Flask process. Flask renders the Bulgarian UI with Jinja and CSS and serves the JSON routes on the same origin. Python is the only application runtime.
+- The project moved from a split Next.js frontend and FastAPI API to one Flask process. Flask renders the Bulgarian UI with Jinja and CSS and serves the JSON routes on the same origin. Python is the only server runtime.
 - `127.0.0.1:8000` is the Flask development address. `GET /` serves the status page and `GET /health` returns process health JSON. Both routes work before database setup.
 - `127.0.0.1:5432` forwards to PostgreSQL 18.7 in the Compose service `db`. The `postgres-data` volume keeps database state. The application uses `dead_air` as the dedicated non-superuser role `dead_air_app`.
 - `backend/main.py` defines the Flask routes, `backend/templates/` holds Jinja pages, and `backend/static/` holds CSS. `backend/requirements.txt` pins Flask, Pydantic, and Psycopg.
@@ -20,7 +26,7 @@ Stack: Python, Flask, Jinja templates, plain CSS, Pydantic, and PostgreSQL.
 Use PostgreSQL in Docker for persistence from the first database milestone.
 Compose reads `POSTGRES_PASSWORD` and `DEAD_AIR_APP_PASSWORD` from the local `.env`.
 Set `DATABASE_URL` in the shell for migrations, seeding, and database tests.
-Use Windows CMD on Windows and Bash or Fish on Arch Linux. The active development checkout and jury demo run on Arch Linux.
+Use Windows CMD on Windows and Bash or Fish on Arch Linux. The jury demo targets Arch Linux.
 Before the demo, document and verify Arch Linux setup in README.md.
 Cover runtime versions, Docker installation and PostgreSQL container startup, a dedicated local database and role,
 environment variables, migrations, demo seeding, starting the Flask app, and the full booking smoke test.

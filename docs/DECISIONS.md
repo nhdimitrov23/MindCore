@@ -13,3 +13,5 @@
 | 2026-11-28 | Run database regression tests in a disposable schema inside `dead_air`. | Tests migrations, seeding, and constraints on the same PostgreSQL instance without changing persistent demo accounts or balances. |
 | 2026-11-28 | Use Flask for the backend HTTP server and retain Pydantic validation. | The team selected Flask. The frontend keeps the existing health endpoint and PostgreSQL setup. |
 | 2026-11-28 | Serve the UI, CSS, and JSON routes from one Flask process using Jinja templates. | One Python workflow serves both the page and API from the same origin. |
+| 2026-11-28 | Use opaque PostgreSQL-backed web sessions with separate form protection. | Sessions can expire or be revoked, and the API gets identity and role from a database lookup rather than form inputs. |
+| 2026-11-28 | M2 demonstrates a standard appointment with UTC times. | The specialist and person can complete one booking using the existing unique constraint. The funding transaction and additional types follow in M3. |

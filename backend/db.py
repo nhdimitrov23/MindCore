@@ -16,13 +16,18 @@ DEMO_ACCOUNTS = (
     ("sponsor@dead-air.example", "Демо спонсор", "sponsor"),
 )
 DEMO_FUND_CENTS = 40_000
+DUMMY_PASSWORD_HASH = "scrypt:65536:8:2:" + "00" * 16 + ":" + "00" * 64
+
+
+class DatabaseConfigurationError(ValueError):
+    """The configured database connection does not meet the app's requirements."""
 
 
 def connect():
     """Open a connection using the application role's DATABASE_URL."""
     dsn = os.environ.get("DATABASE_URL", "").strip()
     if not dsn:
-        raise ValueError("Set DATABASE_URL for the dedicated application role.")
+        raise DatabaseConfigurationError("Set DATABASE_URL for the dedicated application role.")
     connection = psycopg.connect(dsn, connect_timeout=5)
     try:
         with connection.transaction():
@@ -34,7 +39,9 @@ def connect():
                 """
             ).fetchone()
             if identity != ("dead_air", "dead_air_app", "dead_air_app", False):
-                raise ValueError("Use the dedicated dead_air_app role on dead_air without elevated privileges.")
+                raise DatabaseConfigurationError(
+                    "Use the dedicated dead_air_app role on dead_air without elevated privileges."
+                )
     except BaseException:
         connection.close()
         raise
@@ -65,12 +72,29 @@ def migrate():
     return count
 
 
-def hash_password(password):
-    salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(
+def password_key(password, salt):
+    return hashlib.scrypt(
         password.encode("utf-8"), salt=salt, n=65536, r=8, p=2, maxmem=128 * 1024**2
     )
-    return f"scrypt:65536:8:2:{salt.hex()}:{digest.hex()}"
+
+
+def hash_password(password):
+    salt = secrets.token_bytes(16)
+    return f"scrypt:65536:8:2:{salt.hex()}:{password_key(password, salt).hex()}"
+
+
+def verify_password(password, stored):
+    try:
+        scheme, cost, block, parallel, salt, expected = stored.split(":")
+        if (scheme, cost, block, parallel) != ("scrypt", "65536", "8", "2"):
+            return False
+        salt_bytes = bytes.fromhex(salt)
+        digest = bytes.fromhex(expected)
+    except ValueError:
+        return False
+    if len(salt_bytes) != 16 or len(digest) != 64:
+        return False
+    return secrets.compare_digest(password_key(password, salt_bytes), digest)
 
 
 def seed(password):

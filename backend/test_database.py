@@ -1,6 +1,8 @@
 import os
 import secrets
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -8,7 +10,9 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.errors import UniqueViolation
 
-from backend import db
+from backend import auth, db
+from backend.main import app
+from backend.test_m2 import form_token
 
 
 class DatabaseTests(unittest.TestCase):
@@ -22,7 +26,8 @@ class DatabaseTests(unittest.TestCase):
         dsn = make_conninfo(os.environ["DATABASE_URL"], options=f"-csearch_path={schema_name}")
         cls.enterClassContext(patch.dict(os.environ, DATABASE_URL=dsn))
         db.migrate()
-        db.seed(secrets.token_urlsafe(18))
+        cls.demo_password = secrets.token_urlsafe(18)
+        db.seed(cls.demo_password)
 
     @staticmethod
     def drop_schema(schema):
@@ -97,6 +102,69 @@ class DatabaseTests(unittest.TestCase):
                 connection.execute(book, (slot_id,))
             self.assertEqual(error.exception.diag.constraint_name, "bookings_slot_id_key")
             connection.rollback()
+
+    def test_m2_flow_uses_live_sessions_and_reserves_only_once(self):
+        def login(email):
+            client = app.test_client()
+            token = form_token(client.get("/login"))
+            response = client.post(
+                "/login",
+                data={"email": email, "password": self.demo_password, "csrf_token": token},
+            )
+            self.assertEqual(response.status_code, 303)
+            return client
+
+        specialist = login("specialist@dead-air.example")
+        person = login("person@dead-air.example")
+        sponsor = login("sponsor@dead-air.example")
+        self.assertIn("Спонсорство", sponsor.get("/slots").get_data(as_text=True))
+        self.assertEqual(sponsor.post("/slots").status_code, 403)
+
+        day = (datetime.now(UTC) + timedelta(days=7)).strftime("%Y-%m-%d")
+        start, end = f"{day}T12:00", f"{day}T13:00"
+        specialist_token = form_token(specialist.get("/slots"))
+        publish = {"csrf_token": specialist_token, "starts_at": start, "ends_at": end}
+        self.assertEqual(specialist.post("/slots", data=publish).status_code, 303)
+        overlap = {**publish, "starts_at": f"{day}T12:30", "ends_at": f"{day}T13:30"}
+        self.assertEqual(specialist.post("/slots", data=overlap).status_code, 409)
+        with db.connect() as connection:
+            slot_id = connection.execute(
+                "SELECT id FROM slots WHERE kind = 'standard' AND starts_at = %s",
+                (datetime.fromisoformat(f"{start}+00:00"),),
+            ).fetchone()[0]
+
+        dashboard = person.get("/slots")
+        path = f"/slots/{slot_id}/reserve"
+        self.assertIn(path, dashboard.get_data(as_text=True))
+        reserve = {"csrf_token": form_token(dashboard)}
+        competitor = login("person@dead-air.example")
+        competitor_token = form_token(competitor.get("/slots"))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(person.post, path, data=reserve)
+            second = pool.submit(competitor.post, path, data={"csrf_token": competitor_token})
+            statuses = sorted((first.result().status_code, second.result().status_code))
+        self.assertEqual(statuses, [303, 409])
+        self.assertEqual(person.post(path, data=reserve).status_code, 409)
+        self.assertIn("Резервиран", specialist.get("/slots").get_data(as_text=True))
+
+        cookie = person.get_cookie(auth.COOKIE_NAME).value
+        with db.connect() as connection:
+            booking = connection.execute(
+                """
+                SELECT a.email, b.person_charge_cents, b.specialist_payment_cents
+                FROM bookings AS b JOIN accounts AS a ON a.id = b.person_id
+                WHERE b.slot_id = %s
+                """,
+                (slot_id,),
+            ).fetchall()
+            self.assertEqual(booking, [("person@dead-air.example", 4000, 4000)])
+        self.assertEqual(person.post("/logout", data=reserve).status_code, 303)
+        self.assertEqual(person.get("/slots").location, "/login")
+        with db.connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM web_sessions WHERE token_digest = %s", (auth.session_digest(cookie),)
+            ).fetchone()
+            self.assertIsNone(row)
 
 
 if __name__ == "__main__":
