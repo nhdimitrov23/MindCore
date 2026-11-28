@@ -137,8 +137,6 @@ def request_time(specialist_id):
     if account is None:
         return redirect(url_for("auth.login"), code=303)
     specialist_id = target_id(specialist_id)
-    if request.method == "POST":
-        auth.require_csrf()
 
     with db.connect() as connection:
         specialist = connection.execute(
@@ -197,7 +195,6 @@ def request_time(specialist_id):
                     error, status = "Вече имате заявка към този специалист, която очаква отговор.", 409
                 else:
                     return redirect(url_for("scheduling.index"), code=303)
-                error = "Избраният час вече е започнал. Изберете бъдещи дата и час (UTC)."
 
     return render_template(
         "scheduling.html", account=account, specialist_id=specialist_id, specialist_name=specialist[0],
@@ -208,7 +205,6 @@ def request_time(specialist_id):
 @routes.post("/<int:request_id>/respond")
 def respond(request_id):
     account = scheduling_account("specialist")
-    auth.require_csrf()
     request_id = target_id(request_id)
     try:
         fields = ResponseFields.model_validate(request.form.to_dict())

@@ -97,8 +97,6 @@ class BudgetFields(AmountFields):
 @routes.before_request
 def protect_admin():
     g.admin = auth.require_role("admin")
-    if request.method == "POST":
-        auth.require_csrf()
 
 
 def target_id(value):

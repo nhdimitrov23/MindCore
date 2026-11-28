@@ -13,7 +13,8 @@ class SchedulingAccessTests(TestCase):
     def test_requests_require_a_supported_active_account(self):
         client = app.test_client()
         self.assertEqual(client.get("/schedule-requests").location, "/login")
-        self.assertEqual(client.post("/schedule-requests/therapists/1").status_code, 401)
+        fields = {"csrf_token": form_token(client.get("/login"))}
+        self.assertEqual(client.post("/schedule-requests/therapists/1", data=fields).status_code, 401)
         for role, status in (("sponsor", "active"), ("admin", "active"), ("specialist", "pending")):
             with self.subTest(role=role, status=status), patch.object(
                 auth, "current_account", return_value=SimpleNamespace(id=1, role=role, status=status)

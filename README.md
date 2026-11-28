@@ -296,6 +296,14 @@ Administrators can review therapist and volunteer applications, see upcoming boo
 
 Open [Dead Air](http://127.0.0.1:8000/) and check [the health endpoint](http://127.0.0.1:8000/health) for `{"status":"ok"}`. Sign in with a seeded profile to confirm that Flask can also reach PostgreSQL. Press **Ctrl+C** to stop Flask. On future runs, start Docker and `db`, activate the virtual environment, export the URL, and start Flask again.
 
+### Security settings for a hosted instance
+
+The local workflow uses loopback addresses and a temporary form-signing key. Apply the database migrations before running the app so sign-in and registration can use PostgreSQL-backed request limits.
+
+For an HTTPS deployment, set `DEAD_AIR_PUBLIC_ORIGIN` to the exact public origin, such as `https://dead-air.example`. Set a stable, independently generated `DEAD_AIR_SECRET_KEY` of at least 32 characters in the service environment. Serve through a production WSGI server with debug mode disabled. The app checks the hostname and HTTPS origin and marks both cookies Secure in this mode.
+
+Set `DEAD_AIR_TRUST_PROXY=1` only when a single trusted reverse proxy is the only client that can reach the WSGI server. That proxy must preserve the public Host and overwrite X-Forwarded-For and X-Forwarded-Proto. Otherwise leave proxy trust off. [Flask security guidance](https://flask.palletsprojects.com/en/stable/web-security/) · [Flask proxy configuration](https://flask.palletsprojects.com/en/stable/deploying/proxy_fix/)
+
 ## 6. Verify the app and rehearse the demo
 
 Run the full test suite from the activated environment with PostgreSQL running and `DATABASE_URL` available in `.env` or the shell. The database tests create and clean up disposable schemas.

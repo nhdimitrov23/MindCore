@@ -80,7 +80,8 @@ class DatabaseTests(DatabaseTestCase):
         self.assertIn("Паролата трябва да е поне 8 знака.", too_short.get_data(as_text=True))
         registered = client.post("/signup", data=fields)
         self.assertEqual((registered.status_code, registered.location), (303, "/login"))
-        self.assertEqual(client.post("/signup", data={**fields, "password": "another-fake-password"}).status_code, 409)
+        duplicate = client.post("/signup", data={**fields, "password": "another-fake-password"})
+        self.assertEqual((duplicate.status_code, duplicate.location), (303, "/login"))
         with db.connect() as connection:
             role, stored = connection.execute(
                 "SELECT role, password_hash FROM accounts WHERE email = %s", (email,),
@@ -221,7 +222,8 @@ class DatabaseTests(DatabaseTestCase):
         person = login("person@dead-air.example")
         sponsor = login("sponsor@dead-air.example")
         self.assertIn("Спонсорство", sponsor.get("/slots").get_data(as_text=True))
-        self.assertEqual(sponsor.post("/slots").status_code, 403)
+        sponsor_fields = {"csrf_token": form_token(sponsor.get("/slots"))}
+        self.assertEqual(sponsor.post("/slots", data=sponsor_fields).status_code, 403)
 
         day = (datetime.now(UTC) + timedelta(days=7)).strftime("%Y-%m-%d")
         start, end = f"{day}T12:00", f"{day}T13:00"

@@ -21,13 +21,14 @@ class AdminAccessTests(unittest.TestCase):
             "/admin/accounts/1/remove",
         )
         self.assertEqual(client.get("/admin").status_code, 401)
+        fields = {"csrf_token": form_token(client.get("/login"))}
         for path in writes:
-            self.assertEqual(client.post(path).status_code, 401)
+            self.assertEqual(client.post(path, data=fields).status_code, 401)
 
         with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", "person")):
             self.assertEqual(client.get("/admin").status_code, 403)
             for path in writes:
-                self.assertEqual(client.post(path).status_code, 403)
+                self.assertEqual(client.post(path, data=fields).status_code, 403)
 
         with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", "admin")):
             for path in writes:

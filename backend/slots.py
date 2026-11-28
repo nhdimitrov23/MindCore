@@ -290,6 +290,8 @@ def reserve_slot(person_id, slot_id):
         if participants != {person_id: "person", specialist_id: "specialist"}:
             return None
 
+        # Serialize overlap checks across slots for this participant until the booking commits.
+        connection.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (person_id,))
         available = connection.execute(
             """
             SELECT id FROM slots
@@ -305,12 +307,20 @@ def reserve_slot(person_id, slot_id):
         booking = connection.execute(
             """
             INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
-            SELECT id, %s, %s, %s FROM slots
-            WHERE id = %s AND starts_at > clock_timestamp()
+            SELECT s.id, %(person_id)s, %(charge)s, %(payment)s FROM slots AS s
+            WHERE s.id = %(slot_id)s AND s.starts_at > clock_timestamp()
+              AND NOT EXISTS (
+                SELECT 1 FROM bookings AS b JOIN slots AS reserved ON reserved.id = b.slot_id
+                WHERE b.person_id = %(person_id)s AND reserved.cancelled_at IS NULL
+                  AND reserved.starts_at < s.ends_at AND reserved.ends_at > s.starts_at
+              )
             ON CONFLICT (slot_id) DO NOTHING
             RETURNING id
             """,
-            (person_id, rates.person_cents, rates.specialist_cents, slot_id),
+            {
+                "person_id": person_id, "charge": rates.person_cents,
+                "payment": rates.specialist_cents, "slot_id": slot_id,
+            },
         ).fetchone()
         if booking is None:
             return None
@@ -458,7 +468,6 @@ def therapist_map():
 @routes.post("/slots")
 def publish():
     account = auth.require_role("specialist")
-    auth.require_csrf()
     values = request.form.to_dict()
     try:
         fields = SlotFields.model_validate(values)
@@ -479,7 +488,6 @@ def publish():
 @routes.post("/slots/<int:slot_id>/cancel")
 def cancel(slot_id):
     account = auth.require_role("specialist")
-    auth.require_csrf()
     try:
         target = ReservationTarget(slot_id=slot_id)
     except ValidationError:
@@ -496,7 +504,6 @@ def cancel(slot_id):
 @routes.post("/slots/<int:slot_id>/reserve")
 def reserve(slot_id):
     account = auth.require_role("person")
-    auth.require_csrf()
     filters = read_slot_filters()
     try:
         target = ReservationTarget(slot_id=slot_id)
@@ -507,7 +514,7 @@ def reserve(slot_id):
     except InsufficientFunds:
         abort(409, "Няма достатъчно средства във фонда за този час.")
     if booking_id is None:
-        abort(409, "Този час вече не е наличен.")
+        abort(409, "Този час вече не е наличен или се застъпва с ваша резервация.")
     flash("Резервацията е потвърдена.", "success")
     return redirect(
         url_for("slots.dashboard", **filters.model_dump(mode="json", exclude_none=True)), code=303

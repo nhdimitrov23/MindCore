@@ -52,7 +52,8 @@ class AccountTests(unittest.TestCase):
         with patch("backend.auth.current_account", return_value=SimpleNamespace(
             id=2, display_name="Демо терапевт", role="specialist", status="pending"
         )):
-            self.assertEqual(self.client.post("/slots").status_code, 403)
+            token = form_token(self.client.get("/login"))
+            self.assertEqual(self.client.post("/slots", data={"csrf_token": token}).status_code, 403)
 
     def test_specialist_profile_passes_saved_pin_to_the_map_picker(self):
         with (

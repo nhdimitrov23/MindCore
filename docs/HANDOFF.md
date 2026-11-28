@@ -19,6 +19,11 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 - Participants can book from the availability search, filter by therapist and time, request another time, and check other therapists for the same start. Therapists can offer an open slot in response, and the participant decides whether to book it.
 - Specialists land on the Hours tab, where approved accounts see who booked, when, and can cancel an upcoming slot. The separate Profile tab contains account details and the office map. Cancelling preserves the reservation history and atomically returns simulated funding. Migration 010 normalizes specialist role aliases and default names, preserving profile names and approval status.
 
+## Security hardening
+
+- The global request guard protects state-changing routes with a session CSRF token and same-origin checks. Sign-in and signup have PostgreSQL-backed rate limits. Login and booking tests use disposable database schemas.
+- Migration 011 adds the rate-limit table. Public HTTPS settings and the optional trusted proxy are documented in the README. Local development mode uses loopback hosts.
+
 ## Works and verified
 
 - All 24 tests passed with PostgreSQL 18.7. They cover missing and mismatched CSRF tokens, session expiry and replacement, role checks, UTC filtering, competing reservations and debits, and rollback after a failed ledger insert.

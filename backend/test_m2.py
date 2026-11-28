@@ -67,14 +67,15 @@ class MilestoneTwoTests(unittest.TestCase):
 
     def test_guest_and_wrong_roles_cannot_modify_slots(self):
         self.assertEqual(self.client.get("/slots").location, "/login")
-        self.assertEqual(self.client.post("/slots").status_code, 401)
-        self.assertEqual(self.client.post("/slots/1/reserve").status_code, 401)
+        fields = {"csrf_token": form_token(self.client.get("/login"))}
+        self.assertEqual(self.client.post("/slots", data=fields).status_code, 401)
+        self.assertEqual(self.client.post("/slots/1/reserve", data=fields).status_code, 401)
         with (
             patch("backend.auth.current_account", return_value=auth.Account(1, "Демо спонсор", "sponsor")),
             patch("backend.slots.get_sponsor_totals", return_value=None),
         ):
-            self.assertEqual(self.client.post("/slots").status_code, 403)
-            self.assertEqual(self.client.post("/slots/1/reserve").status_code, 403)
+            self.assertEqual(self.client.post("/slots", data=fields).status_code, 403)
+            self.assertEqual(self.client.post("/slots/1/reserve", data=fields).status_code, 403)
             self.assertIn("Спонсорство", self.client.get("/slots").get_data(as_text=True))
 
     def test_specialist_form_rejects_invalid_times_and_conflicting_slots(self):

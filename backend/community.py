@@ -97,8 +97,6 @@ def chat(booking_id):
         if thread is None:
             abort(404)
         if request.method == "POST":
-            request.max_content_length = 32 * 1024
-            auth.require_csrf()
             body = request.form.get("body", "")
             try:
                 fields = MessageFields(body=body)
@@ -162,7 +160,6 @@ def volunteer():
         abort(401, "Влезте в профила си, за да кандидатствате.")
     if not eligible:
         abort(403, "Кандидатстването е достъпно с активен профил на участник.")
-    auth.require_csrf()
     university, study_year = request.form.get("university", ""), request.form.get("study_year", "")
     try:
         fields = VolunteerFields(university=university, study_year=study_year)

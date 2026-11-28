@@ -5,11 +5,13 @@ import secrets
 from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
+from ipaddress import IPv6Address, IPv6Network, ip_address
 from typing import Annotated, Literal, NamedTuple, Self
 
 from flask import (
     Blueprint,
     abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -27,6 +29,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from werkzeug.exceptions import TooManyRequests
 
 from backend import db
 
@@ -35,6 +38,10 @@ COOKIE_NAME = "dead_air_session"
 SESSION_DURATION = timedelta(hours=8)
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 PROFILE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*$"
+AUTH_LIMITS = {
+    "login": (30, 8, timedelta(minutes=5)),
+    "signup": (6, 3, timedelta(minutes=15)),
+}
 
 
 class Account(NamedTuple):
@@ -115,7 +122,8 @@ def csrf_token():
 
 def require_csrf():
     expected = session.get("csrf_token", "")
-    posted = request.form.get("csrf_token", "")
+    tokens = request.form.getlist("csrf_token")
+    posted = tokens[0] if len(tokens) == 1 else ""
     if not expected or not TOKEN_FORMAT.fullmatch(posted) or not secrets.compare_digest(expected, posted):
         abort(400, "Формулярът е изтекъл. Отворете страницата отново и опитайте пак.")
 
@@ -126,7 +134,64 @@ def session_digest(token):
     return None
 
 
+def enforce_auth_limit(action, email):
+    """Reserve an attempt before hashing and return the source-and-email bucket."""
+    source = "unknown"
+    try:
+        address = ip_address(request.remote_addr)
+    except ValueError:
+        pass
+    else:
+        if isinstance(address, IPv6Address):
+            address = address.ipv4_mapped or IPv6Network((address, 64), strict=False).network_address
+        source = str(address)
+
+    source_limit, email_limit, window = AUTH_LIMITS[action]
+    with db.connect() as connection:
+        # Apply the source limit first so a limited source cannot create more email buckets.
+        for principal, limit in (("", source_limit), (email, email_limit)):
+            bucket = sha256(f"{action}\0{source}\0{principal}".encode()).digest()
+            counted = connection.execute(
+                """
+                INSERT INTO auth_attempt_limits (bucket, attempts, expires_at)
+                VALUES (%s, 1, statement_timestamp() + %s)
+                ON CONFLICT (bucket) DO UPDATE SET
+                    attempts = CASE
+                        WHEN auth_attempt_limits.expires_at <= statement_timestamp() THEN 1
+                        ELSE auth_attempt_limits.attempts + 1
+                    END,
+                    expires_at = CASE
+                        WHEN auth_attempt_limits.expires_at <= statement_timestamp() THEN EXCLUDED.expires_at
+                        ELSE auth_attempt_limits.expires_at
+                    END
+                WHERE auth_attempt_limits.expires_at <= statement_timestamp()
+                    OR auth_attempt_limits.attempts < %s
+                RETURNING attempts
+                """,
+                (bucket, window, limit),
+            ).fetchone()
+            if counted is None:
+                break
+        else:
+            connection.execute(
+                """
+                WITH expired AS (
+                    SELECT bucket FROM auth_attempt_limits WHERE expires_at <= statement_timestamp()
+                    ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM auth_attempt_limits AS limits USING expired WHERE limits.bucket = expired.bucket
+                """
+            )
+            return bucket
+
+    raise TooManyRequests(
+        description="Твърде много опити. Изчакайте малко и опитайте отново.",
+        retry_after=int(window.total_seconds()),
+    )
+
+
 def open_session(email, password, previous_token):
+    email_bucket = enforce_auth_limit("login", email)
     with db.connect() as connection:
         account = connection.execute(
             "SELECT id, password_hash FROM accounts WHERE email = %s AND status <> 'disabled'",
@@ -151,6 +216,7 @@ def open_session(email, password, previous_token):
             "INSERT INTO web_sessions (token_digest, account_id, expires_at) VALUES (%s, %s, now() + %s)",
             (session_digest(token), account[0], SESSION_DURATION),
         )
+        connection.execute("DELETE FROM auth_attempt_limits WHERE bucket = %s", (email_bucket,))
     return token
 
 
@@ -201,19 +267,18 @@ def render_login(error=None, email="", status=200):
 
 
 def create_account(email, password, role):
+    enforce_auth_limit("signup", email)
     password_hash = db.hash_password(password)
     display_name, status = ("Специалист", "pending") if role == "specialist" else ("Участник", "active")
     with db.connect() as connection:
-        account = connection.execute(
+        connection.execute(
             """
             INSERT INTO accounts (email, display_name, role, password_hash, status)
             VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (email) DO NOTHING
-            RETURNING id
             """,
             (email, display_name, role, password_hash, status),
-        ).fetchone()
-    return account is not None
+        )
 
 
 @routes.route("/signup", methods=["GET", "POST"])
@@ -221,7 +286,6 @@ def signup():
     if request.method == "GET":
         return render_template("signup.html", role="person")
 
-    require_csrf()
     form = request.form.to_dict()
     try:
         fields = SignupFields.model_validate(form)
@@ -243,19 +307,12 @@ def signup():
             role=form.get("role"),
         ), 400
 
-    if not create_account(fields.email, fields.password, fields.role):
-        return render_template(
-            "signup.html",
-            error="Вече има профил с този имейл. Можете да влезете от страницата за вход.",
-            email=fields.email,
-            age_confirmed=True,
-            role=fields.role,
-        ), 409
-
-    message = "Профилът е създаден. Влезте с имейла и паролата си."
-    if fields.role == "specialist":
-        message = "Профилът е създаден. Влезте, за да попълните данните за преглед."
-    flash(message, "signup_success")
+    create_account(fields.email, fields.password, fields.role)
+    flash(
+        "За нов профил използвайте паролата от регистрацията. "
+        "Ако вече имате профил, използвайте досегашната си парола.",
+        "signup_success",
+    )
     return redirect(url_for("auth.login"), code=303)
 
 
@@ -321,7 +378,6 @@ def account():
             **profile, "display_name": current.display_name,
         })
 
-    require_csrf()
     values = request.form.to_dict()
     profile_fields = SpecialistProfileFields if current.role == "specialist" else ProfileFields
     try:
@@ -355,7 +411,6 @@ def login():
     if request.method == "GET":
         return render_login()
 
-    require_csrf()
     try:
         fields = LoginFields.model_validate(request.form.to_dict())
     except ValidationError:
@@ -374,16 +429,20 @@ def login():
         max_age=int(SESSION_DURATION.total_seconds()),
         httponly=True,
         samesite="Strict",
-        secure=request.is_secure,
+        secure=request.is_secure or current_app.config["SESSION_COOKIE_SECURE"],
     )
     return response
 
 
 @routes.post("/logout")
 def logout():
-    require_csrf()
     revoke_session(request.cookies.get(COOKIE_NAME))
     session.clear()
     response = redirect(url_for("auth.login"), code=303)
-    response.delete_cookie(COOKIE_NAME, httponly=True, samesite="Strict", secure=request.is_secure)
+    response.delete_cookie(
+        COOKIE_NAME,
+        httponly=True,
+        samesite="Strict",
+        secure=request.is_secure or current_app.config["SESSION_COOKIE_SECURE"],
+    )
     return response

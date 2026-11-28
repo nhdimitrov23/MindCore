@@ -15,19 +15,21 @@ class CommunityAccessTests(TestCase):
         page = client.get("/volunteer")
         self.assertEqual(page.status_code, 200)
         self.assertIn('href="/login"', page.get_data(as_text=True))
-        self.assertEqual(client.post("/volunteer").status_code, 401)
+        fields = {"csrf_token": form_token(client.get("/login"))}
+        self.assertEqual(client.post("/volunteer", data=fields).status_code, 401)
 
     def test_chat_requires_a_supported_active_account(self):
         client = app.test_client()
         self.assertEqual(client.get("/chat").location, "/login")
-        self.assertEqual(client.post("/chat/1").status_code, 401)
+        fields = {"csrf_token": form_token(client.get("/login"))}
+        self.assertEqual(client.post("/chat/1", data=fields).status_code, 401)
         for role, status in (("sponsor", "active"), ("admin", "active"), ("specialist", "pending")):
             with self.subTest(role=role, status=status), patch.object(
                 auth, "current_account", return_value=SimpleNamespace(id=1, role=role, status=status)
             ):
                 self.assertEqual(client.get("/chat").status_code, 403)
                 self.assertEqual(client.get("/chat/1").status_code, 403)
-                self.assertEqual(client.post("/chat/1").status_code, 403)
+                self.assertEqual(client.post("/chat/1", data=fields).status_code, 403)
 
 
 class CommunityDatabaseTests(DatabaseTestCase):

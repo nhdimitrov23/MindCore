@@ -118,7 +118,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertRegex(summary, r"<dt>Финансирани резервации</dt>\s*<dd>1</dd>")
         self.assertNotIn("Участник", summary)
         self.assertNotIn("person@dead-air.example", summary)
-        self.assertEqual(sponsor.post(f"/slots/{slot_id}/reserve").status_code, 403)
+        self.assertEqual(self.reserve(sponsor, slot_id).status_code, 403)
 
     def test_participant_filters_use_utc_start_and_keep_selection_after_booking(self):
         dsn = os.environ["DATABASE_URL"]
@@ -324,7 +324,8 @@ class MilestoneThreeTests(DatabaseTestCase):
         slot_id = self.publish(therapist, "sponsored")
         self.assertEqual(self.reserve(participant, slot_id).status_code, 303)
         cancel = f"/slots/{slot_id}/cancel"
-        self.assertEqual(participant.post(cancel).status_code, 403)
+        participant_fields = {"csrf_token": form_token(participant.get("/slots"))}
+        self.assertEqual(participant.post(cancel, data=participant_fields).status_code, 403)
         self.assertEqual(therapist.post(cancel).status_code, 400)
         fields = {
             "csrf_token": form_token(therapist.get("/slots")),
