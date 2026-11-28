@@ -18,8 +18,10 @@ class RequestSecurityTests(unittest.TestCase):
         writes = [route for route in app.url_map.iter_rules() if "POST" in route.methods]
         self.assertGreater(len(writes), 10)
         adapter = app.url_map.bind("localhost")
+        example_arguments = {"contribution_id": "a394312b-120a-4adc-9d55-14cff9c5b8ff"}
         for route in writes:
-            path = adapter.build(route.endpoint, {parameter: 1 for parameter in route.arguments}, method="POST")
+            arguments = {parameter: example_arguments.get(parameter, 1) for parameter in route.arguments}
+            path = adapter.build(route.endpoint, arguments, method="POST")
             with self.subTest(path=path), patch("backend.db.connect") as connect:
                 response = self.client.post(path)
                 self.assertEqual(response.status_code, 400)

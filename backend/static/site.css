@@ -742,3 +742,357 @@ a {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.workspace-header-actions,
+.funding-history-detail,
+.funding-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.funding-language {
+  align-items: center;
+  border: 1px solid var(--ink);
+  border-radius: 0.25rem;
+  display: inline-flex;
+}
+
+.funding-language a {
+  align-content: center;
+  display: grid;
+  font-size: 0.85rem;
+  font-weight: 650;
+  min-block-size: 2.6rem;
+  min-inline-size: 2.6rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.funding-language a[aria-current="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.funding-language a:focus-visible {
+  outline-color: var(--ink);
+  z-index: 1;
+}
+
+.funding-intro h1 {
+  margin-block: 0.5rem 0;
+}
+
+.funding-notice {
+  border-inline-start: 0.3rem solid var(--ink);
+  padding-inline-start: 0.7rem;
+}
+
+.funding-grid {
+  align-items: start;
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 43rem) {
+  .funding-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+.funding-panel,
+.funding-summary {
+  padding: clamp(1.1rem, 4vw, 1.8rem);
+}
+
+.funding-panel .form-stack {
+  max-inline-size: none;
+}
+
+.funding-summary dl,
+.funding-receipt {
+  margin-block: 0 1.1rem;
+}
+
+.funding-summary dl > div,
+.funding-receipt > div {
+  align-items: baseline;
+  border-block-end: 1px solid #bdbab4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+  justify-content: space-between;
+  padding-block: 0.75rem;
+}
+
+.funding-summary dd,
+.funding-receipt dd {
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.funding-summary dd {
+  font-size: clamp(1.25rem, 4vw, 1.85rem);
+  font-weight: 700;
+}
+
+.funding-card-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}
+
+.funding-card-heading h2 {
+  margin: 0;
+}
+
+.funding-card-hint {
+  line-height: 1.45;
+}
+
+.funding-card-fields {
+  align-items: end;
+  display: grid;
+  gap: 0.8rem 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  inline-size: 100%;
+}
+
+.funding-card-fields label {
+  display: block;
+  margin-block-end: 0.3rem;
+}
+
+.funding-card-fields input[aria-invalid="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.funding-card-number {
+  grid-column: 1 / -1;
+}
+
+.funding-card-form .form-error {
+  margin: 0 0 0.45rem;
+}
+
+.funding-actions,
+.funding-demo-options {
+  margin-block-start: 1rem;
+}
+
+.funding-demo-options button {
+  margin-block-start: 0.6rem;
+}
+
+.funding-demo-options summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.funding-demo-values {
+  margin-block: 0.75rem 0;
+}
+
+.funding-demo-values > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  justify-content: space-between;
+  padding-block: 0.3rem;
+}
+
+.funding-demo-values dd {
+  margin: 0;
+}
+
+.funding-state {
+  border: 1px solid var(--ink);
+  border-radius: 0.2rem;
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 0.2rem 0.45rem;
+}
+
+.funding-state[data-state="credited"] {
+  background: var(--signal);
+}
+
+.funding-retry {
+  display: inline-block;
+  margin: 0.65rem 0.35rem;
+}
+
+
+.appointment-date-picker {
+  margin-block-start: 1rem;
+}
+
+.appointment-calendar-toggle {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 0.35rem;
+  cursor: pointer;
+  display: flex;
+  font-weight: 650;
+  gap: 0.75rem;
+  justify-content: space-between;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+}
+
+.appointment-calendar-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.appointment-date-picker[open] .appointment-calendar-toggle span:last-child {
+  transform: rotate(180deg);
+}
+
+.appointment-calendar {
+  border: 1px solid #b9b4aa;
+  border-radius: 0.35rem;
+  margin-block-start: 0.55rem;
+  padding: 0.65rem;
+}
+
+.appointment-month-navigation {
+  align-items: center;
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-block-end: 0.55rem;
+}
+
+.appointment-month-navigation h3 {
+  margin: 0;
+  text-align: center;
+}
+
+.appointment-month-navigation .action {
+  block-size: 2.75rem;
+  box-sizing: border-box;
+  font-size: 1.25rem;
+  inline-size: 2.75rem;
+  padding: 0;
+}
+
+.appointment-month-navigation .action:disabled,
+.appointment-time:disabled {
+  border-color: #b9b4aa;
+  color: #6a655c;
+  cursor: default;
+}
+
+.appointment-calendar-grid {
+  inline-size: 100%;
+  table-layout: fixed;
+}
+
+.appointment-calendar-grid th {
+  color: #59564e;
+  font-size: 0.75rem;
+  padding-block: 0.35rem;
+}
+
+.appointment-calendar-grid td {
+  padding: 0.1rem;
+}
+
+.appointment-day {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  box-sizing: border-box;
+  color: #6a655c;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  inline-size: 100%;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding: 0.15rem 0;
+}
+
+.appointment-day-open {
+  background: #eef1df;
+  border-color: #a4a88f;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.appointment-day-open:hover,
+.appointment-day-open[aria-current="date"] {
+  background: var(--signal);
+  border-color: var(--ink);
+}
+
+.appointment-day small {
+  font-size: 0.65rem;
+  line-height: 1;
+  margin-block-start: 0.1rem;
+}
+
+.appointment-calendar .password-hint {
+  display: block;
+  margin: 0.55rem 0 0;
+}
+
+.appointment-filters {
+  margin-block: 1rem;
+}
+
+.appointment-filters summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.appointment-filters .slot-filters {
+  margin-block-start: 0.75rem;
+}
+
+.appointment-specialist {
+  border-block-start: 1px solid #b9b4aa;
+  margin-block-start: 0.8rem;
+  padding-block: 0.75rem 0;
+}
+
+.appointment-specialist h4 {
+  margin-block: 0 0.65rem;
+}
+
+.appointment-time-group h5 {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  gap: 0.3rem 0.55rem;
+  justify-content: space-between;
+  margin-block: 0.65rem 0.45rem;
+}
+
+.appointment-time-grid {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.75rem), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.appointment-time {
+  font-variant-numeric: tabular-nums;
+  inline-size: 100%;
+}
+
+.appointment-time:not(:disabled):hover {
+  background: var(--signal);
+}

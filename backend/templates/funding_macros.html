@@ -1,0 +1,23 @@
+{% macro language_picker(language) -%}
+  {% set endpoint = request.endpoint %}
+  {% set parameters = request.view_args or {} %}
+  <nav class="funding-language" aria-label="{{ 'Language' if language == 'en' else 'Език' }}">
+    <a href="{{ url_for(endpoint, lang='bg', **parameters) }}" lang="bg" hreflang="bg"
+       {% if language == 'bg' %}aria-current="true"{% endif %}>БГ</a>
+    <a href="{{ url_for(endpoint, lang='en', **parameters) }}" lang="en" hreflang="en"
+       {% if language == 'en' %}aria-current="true"{% endif %}>EN</a>
+  </nav>
+{%- endmacro %}
+
+{% macro status_label(status, language='bg') -%}
+  {% set labels = {
+    'pending': ('За потвърждение', 'Awaiting confirmation'),
+    'credited': ('Добавена', 'Credited'),
+    'declined': ('Отказано плащане', 'Declined'),
+    'cancelled': ('Отменена', 'Cancelled'),
+    'reserved': ('Резервация', 'Booking'),
+    'course': ('Отстъпка за пакет', 'Course subsidy'),
+    'refunded': ('Възстановена сума', 'Refund')
+  } %}
+  {{ labels[status][1 if language == 'en' else 0] }}
+{%- endmacro %}

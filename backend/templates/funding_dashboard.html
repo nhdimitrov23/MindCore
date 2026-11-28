@@ -1,0 +1,52 @@
+<section class="workspace-section workspace-panel" aria-labelledby="sponsor-heading">
+  <h2 id="sponsor-heading">{{ "Sponsor fund" if english else "Спонсорство" }}</h2>
+  {% if fund is not none %}
+    <dl class="fund-summary">
+      <div class="fund-balance" data-register="loud">
+        <dt>{{ "Available balance" if english else "Наличност във фонда" }}</dt>
+        <dd>{{ fund.balance_cents|euro(language) }}</dd>
+      </div>
+      <div class="fund-count">
+        <dt>{{ "Funded bookings" if english else "Финансирани резервации" }}</dt>
+        <dd>{{ fund.funded_count }}</dd>
+      </div>
+      <div>
+        <dt>{{ "Used for bookings and courses" if english else "Използвани средства" }}</dt>
+        <dd>{{ fund.funded_cents|euro(language) }}</dd>
+      </div>
+      {% if fund.funded_courses %}
+        <div>
+          <dt>{{ "Funded course discounts" if english else "Финансирани пакетни отстъпки" }}</dt>
+          <dd>{{ fund.funded_courses }}</dd>
+        </div>
+      {% endif %}
+    </dl>
+    <a class="action action-primary" href="{{ url_for('funding.new_contribution', lang=language) }}">{{ "Add funding" if english else "Добави финансиране" }}</a>
+  {% else %}
+    <p class="empty-state">{{ "This account has no sponsor fund." if english else "Няма наличен фонд за този профил." }}</p>
+  {% endif %}
+</section>
+
+{% if fund is not none %}
+  <section class="workspace-section" aria-labelledby="contribution-history">
+    <h2 id="contribution-history">{{ "Recent contributions" if english else "Последни вноски" }}</h2>
+    {% if contributions %}
+      <ul class="slot-list funding-history">
+        {% for item in contributions %}
+          <li>
+            <div>
+              <strong>{{ item.amount_cents|euro(language) }}</strong>
+              <p class="slot-time">{{ item.created_at|slot_time }}</p>
+            </div>
+            <div class="funding-history-detail">
+              <span class="funding-state" data-state="{{ item.status }}">{{ status_label(item.status, language) }}</span>
+              <a href="{{ url_for('funding.checkout', contribution_id=item.id, lang=language) }}" aria-label="{{ 'View contribution' if english else 'Преглед на вноската' }} {{ item.amount_cents|euro(language) }} · {{ item.created_at|slot_time }} · {{ status_label(item.status, language) }}">{{ "View" if english else "Преглед" }}</a>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty-state">{{ "Your demo contributions will appear here." if english else "Тук ще се показват демонстрационните ви вноски." }}</p>
+    {% endif %}
+  </section>
+{% endif %}

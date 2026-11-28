@@ -1,19 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Часове · Dead Air{% endblock %}
+{% from "funding_macros.html" import language_picker, status_label with context %}
+{% set english = language == "en" %}
+{% block language %}{{ language|default("bg") }}{% endblock %}
+{% block skip_label %}{{ 'Skip to content' if english else 'Към съдържанието' }}{% endblock %}
+{% block title %}{{ 'Sponsor dashboard' if english else 'Часове' }} · Dead Air{% endblock %}
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
-{% macro price_details(kind, person_cents, specialist_cents) %}
-  <p class="slot-prices">
-    <span class="price-label">Предложена цена</span>
-    <strong>{{ person_cents|euro }} за участника</strong>
-    {% if kind != "sponsored" %}
-      <span>{{ specialist_cents|euro }} за специалиста</span>
-    {% endif %}
-  </p>
-  {% if kind == "sponsored" %}
-    <p class="coverage-note"><strong>Фондът покрива {{ specialist_cents|euro }} за специалиста.</strong> Отделната такса на участника е за платформата.</p>
-  {% endif %}
+{% macro participant_price(cents, label="Общо дължимо") %}
+  <p class="slot-prices"><span class="price-label">{{ label }}</span><strong>{{ cents|euro }}</strong></p>
 {% endmacro %}
 {% macro therapist_slot_list(items, empty_text, booking_types) %}
   {% if items %}
@@ -70,11 +65,14 @@
             {% endif %}
           </nav>
         {% endif %}
-        <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="Излизане…">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="action action-secondary" type="submit">Изход</button>
-          <span class="form-status" role="status"></span>
-        </form>
+        <div class="workspace-header-actions">
+          {% if account.role == "sponsor" %}{{ language_picker(language) }}{% endif %}
+          <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="{{ 'Signing out…' if english else 'Излизане…' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="action action-secondary" type="submit">{{ "Sign out" if english else "Изход" }}</button>
+            <span class="form-status" role="status"></span>
+          </form>
+        </div>
       </header>
       {% if account.role == "specialist" %}
         {% set specialist_section = "hours" %}
@@ -82,7 +80,7 @@
       {% endif %}
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}Табло на спонсора{% endif %}</h1>
+        <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}{{ 'Sponsor dashboard' if english else 'Табло на спонсора' }}{% endif %}</h1>
         <p>{{ account.display_name }}</p>
         {% if account.role == "person" %}
           <p class="dashboard-links">
@@ -90,7 +88,7 @@
             <a href="#reservations-heading">Моите резервации</a>
           </p>
         {% endif %}
-        <p>Сумите са примерни. През платформата не се извършват плащания.</p>
+        <p>{{ "All amounts and payments are simulated." if english else "Сумите са примерни. През платформата не се извършват плащания." }}</p>
       </div>
       {% if request.method == "GET" %}
         {% for message in get_flashed_messages(category_filter=["success"]) %}
@@ -146,71 +144,47 @@
         <div class="dashboard-grid">
           <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
             <h2 id="available-heading" tabindex="-1">Свободни часове</h2>
-            <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='available-heading') }}" aria-label="Филтри за свободните часове">
-              {% if filter_values.other_than %}
-                <input type="hidden" name="other_than" value="{{ filter_values.other_than }}">
-              {% endif %}
-              <label for="filter-specialist">Специалист</label>
-              <select id="filter-specialist" name="specialist">
-                <option value="">Всички специалисти</option>
-                {% for therapist in therapists if therapist.id != filter_values.other_than %}
-                  <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name }}{% if therapist.city %} · {{ therapist.city }}{% endif %}</option>
-                {% endfor %}
-              </select>
-              <div class="field-grid">
-                <div>
-                  <label for="filter-day">Дата (UTC)</label>
-                  <input id="filter-day" type="date" name="day" value="{{ filter_values.get('day', '') }}">
-                </div>
-                <div>
-                  <label for="filter-time">Начален час (UTC)</label>
-                  <input id="filter-time" type="time" name="time" value="{{ filter_values.get('time', '') }}">
-                </div>
-                <div>
-                  <label for="filter-kind">Вид на часа</label>
-                  <select id="filter-kind" name="kind">
-                    <option value="">Всички видове</option>
-                    {% for kind, rates in booking_types.items() %}
-                      <option value="{{ kind }}"{% if filter_values.get('kind') == kind %} selected{% endif %}>{{ rates.label }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-              </div>
-              <div class="filter-actions">
-                <button class="action action-secondary" type="submit">Покажете часовете</button>
-                {% if filter_values %}
-                  <a href="{{ url_for('slots.dashboard', _anchor='available-heading') }}">Изчистете филтрите</a>
+            <p><a href="{{ url_for('checkout.courses') }}">Пакети, ваучери и кодове</a></p>
+            {% include "appointment_calendar.html" %}
+            <details class="appointment-filters"{% if date_filters %} open{% endif %}>
+              <summary>Филтри</summary>
+              <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='appointment-date-picker') }}" aria-label="Филтри за свободните часове">
+                <input type="hidden" name="month" value="{{ calendar.value }}">
+                {% if filter_values.day %}<input type="hidden" name="day" value="{{ filter_values.day }}">{% endif %}
+                {% if filter_values.other_than %}
+                  <input type="hidden" name="other_than" value="{{ filter_values.other_than }}">
                 {% endif %}
-              </div>
-            </form>
-            {% if slots %}
-              <ul class="slot-list">
-                {% for slot in slots %}
-                  {% set rates = booking_types[slot.kind] %}
-                  <li>
-                    <div class="slot-content">
-                      <strong class="slot-kind">{{ rates.label }}</strong>
-                      <p class="slot-specialist">{{ slot.specialist }}</p>
-                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                      {{ price_details(slot.kind, rates.person_cents, rates.specialist_cents) }}
-                    </div>
-                    {% if slot.can_reserve %}
-                      <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id, **filter_values) }}" data-pending-message="Резервиране…">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button class="action action-primary" type="submit" aria-label="Резервирайте {{ rates.label|lower }} час на {{ slot.starts_at|slot_time }}">Резервирайте</button>
-                        <span class="form-status" role="status"></span>
-                      </form>
-                    {% else %}
-                      <p class="slot-state">Няма достатъчно средства във фонда.</p>
-                    {% endif %}
-                  </li>
-                {% endfor %}
-              </ul>
-            {% else %}
-              <p class="empty-state">
-                {% if filter_values %}Няма свободни часове за избраните филтри.{% else %}В момента няма свободни часове.{% endif %}
-              </p>
-            {% endif %}
+                <label for="filter-specialist">Специалист</label>
+                <select id="filter-specialist" name="specialist">
+                  <option value="">Всички специалисти</option>
+                  {% for therapist in therapists if therapist.id != filter_values.other_than %}
+                    <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name }}{% if therapist.city %} · {{ therapist.city }}{% endif %}</option>
+                  {% endfor %}
+                </select>
+                <div class="field-grid">
+                  <div>
+                    <label for="filter-time">Начален час (UTC)</label>
+                    <input id="filter-time" type="time" name="time" value="{{ filter_values.get('time', '') }}">
+                  </div>
+                  <div>
+                    <label for="filter-kind">Вид на часа</label>
+                    <select id="filter-kind" name="kind">
+                      <option value="">Всички видове</option>
+                      {% for kind, rates in booking_types.items() %}
+                        <option value="{{ kind }}"{% if filter_values.get('kind') == kind %} selected{% endif %}>{{ rates.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+                <div class="filter-actions">
+                  <button class="action action-secondary" type="submit">Приложете филтрите</button>
+                  {% if date_filters %}
+                    <a href="{{ url_for('slots.dashboard', month=calendar.value, _anchor='appointment-date-picker') }}">Изчистете филтрите</a>
+                  {% endif %}
+                </div>
+              </form>
+            </details>
+            {% include "appointment_times.html" %}
             {% if selected_therapist %}
               <div class="dashboard-links">
                 <a href="{{ url_for('scheduling.request_time', specialist_id=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time')) }}">Поискайте друг час от {{ selected_therapist.display_name }}</a>
@@ -230,7 +204,7 @@
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
                       {% if slot.booking_id %}<p>Резервация № {{ slot.booking_id }}</p>{% endif %}
                       {% if not slot.cancelled_at %}
-                        {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
+                        {{ participant_price(slot.person_charge_cents, "Сума при резервация") }}
                       {% endif %}
                     </div>
                     <div class="slot-booked">
@@ -261,7 +235,7 @@
             {% for kind, rates in booking_types.items() %}
               <li>
                 <strong class="slot-kind">{{ rates.label }}</strong>
-                {{ price_details(kind, rates.person_cents, rates.specialist_cents) }}
+                {{ participant_price(kind|slot_total) }}
               </li>
             {% endfor %}
           </ul>
@@ -269,27 +243,7 @@
         </section>
 
       {% elif account.role == "sponsor" %}
-        <section class="workspace-section workspace-panel" aria-labelledby="sponsor-heading">
-          <h2 id="sponsor-heading">Спонсорство</h2>
-          {% if fund is not none %}
-            <dl class="fund-summary">
-              <div class="fund-balance" data-register="loud">
-                <dt>Наличност във фонда</dt>
-                <dd>{{ fund.balance_cents|euro }}</dd>
-              </div>
-              <div class="fund-count">
-                <dt>Финансирани резервации</dt>
-                <dd>{{ fund.funded_count }}</dd>
-              </div>
-              <div>
-                <dt>Използвани средства</dt>
-                <dd>{{ fund.funded_cents|euro }}</dd>
-              </div>
-            </dl>
-          {% else %}
-            <p class="empty-state">Няма наличен фонд за този профил.</p>
-          {% endif %}
-        </section>
+        {% include "funding_dashboard.html" %}
       {% endif %}
     </div>
   </main>

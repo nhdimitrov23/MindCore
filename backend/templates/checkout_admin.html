@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Ваучери, кодове и пакети · Dead Air{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='forms.js') }}" defer></script>{% endblock %}
+{% block body %}
+<main class="workspace" data-register="calm">
+  <div class="workspace-content">
+    <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a><a href="{{ url_for('admin.dashboard') }}">Към администрацията</a></header>
+    <div id="main-content" class="workspace-intro" tabindex="-1">
+      <h1>Ваучери, кодове и пакети</h1>
+      <p>Демо управление на предложенията за участници.</p>
+    </div>
+    {% if error %}<p class="form-error" role="alert" data-confirmation tabindex="-1">{{ error }}</p>{% endif %}
+    <div class="funding-grid">
+      <section class="workspace-panel" aria-labelledby="promo-heading">
+        <h2 id="promo-heading">Издайте ваучер или код</h2>
+        <form class="form-stack" method="post" action="{{ url_for('checkout.issue_promotion') }}" data-pending-message="Издаване…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="promo-email">Имейл на участника</label>
+          <input id="promo-email" type="email" name="email" maxlength="254" required>
+          <label for="promo-code">Код</label>
+          <input id="promo-code" name="code" maxlength="32" required>
+          <span class="password-hint">От 4 до 32 латински букви, цифри или тирета.</span>
+          <label for="promo-kind">Вид</label>
+          <select id="promo-kind" name="kind"><option value="voucher">Ваучер за първа среща</option><option value="discount">Код за отстъпка</option></select>
+          <label for="promo-days">Валидност в дни</label>
+          <input id="promo-days" type="number" name="valid_days" min="1" max="365" value="30" required>
+          <fieldset class="signup-role">
+            <legend>Само за код за отстъпка</legend>
+            <label for="promo-scope">За какво важи</label>
+            <select id="promo-scope" name="scope"><option value="both">Час или пакет</option><option value="session">Само час</option><option value="course">Само пакет</option></select>
+            <label for="promo-percent">Отстъпка (%)</label>
+            <input id="promo-percent" type="number" name="discount_percent" min="1" max="99" value="25" required>
+            <label for="promo-payer">Кой покрива отстъпката</label>
+            <select id="promo-payer" name="payer"><option value="sponsor">Спонсорски фонд</option><option value="specialist">Съгласувана цена със специалист</option></select>
+            <label for="promo-specialist">Специалист</label>
+            <select id="promo-specialist" name="specialist_id">
+              <option value="">Всички (само при спонсорски код)</option>
+              {% for specialist in specialists %}<option value="{{ specialist.id }}">{{ specialist.display_name }}</option>{% endfor %}
+            </select>
+          </fieldset>
+          <button class="action action-primary" type="submit">Издайте</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </section>
+      <section class="workspace-panel" aria-labelledby="course-heading">
+        <h2 id="course-heading">Публикувайте пакет</h2>
+        <p>Уточнете пакетната цена със специалиста преди публикуване.</p>
+        <form class="form-stack" method="post" action="{{ url_for('checkout.publish_course') }}" data-pending-message="Публикуване…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="course-title">Име на пакета</label>
+          <input id="course-title" name="title" maxlength="100" required>
+          <label for="course-specialist">Специалист</label>
+          <select id="course-specialist" name="specialist_id" required>
+            <option value="">Изберете специалист</option>
+            {% for specialist in specialists %}<option value="{{ specialist.id }}">{{ specialist.display_name }}</option>{% endfor %}
+          </select>
+          <label for="course-count">Брой стандартни посещения</label>
+          <input id="course-count" type="number" name="session_count" min="2" max="24" required>
+          <label for="course-discount">Пакетна отстъпка (%)</label>
+          <input id="course-discount" type="number" name="discount_percent" min="1" max="99" required>
+          <button class="action action-primary" type="submit">Публикувайте</button>
+          <span class="form-status" role="status"></span>
+        </form>
+        {% if courses %}
+          <ul class="slot-list">
+            {% for course in courses %}<li><strong>{{ course.title }} · {{ course.specialist }}</strong><span>{{ course.session_count }} посещения · {{ course.discount_percent }}% отстъпка</span></li>{% endfor %}
+          </ul>
+        {% endif %}
+      </section>
+    </div>
+    <section class="workspace-section" aria-labelledby="issued-heading">
+      <h2 id="issued-heading">Последно издадени кодове</h2>
+      {% if offers %}
+        <ul class="slot-list">
+          {% for offer in offers %}
+            <li><span><code>{{ offer.code }}</code> · {{ offer.email }}</span><span>{{ "Ваучер" if offer.kind == "voucher" else (offer.discount_percent ~ "% отстъпка") }} · {{ offer.active_until|slot_time }}</span></li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="empty-state">Няма издадени кодове.</p>{% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

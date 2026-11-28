@@ -2,6 +2,7 @@ const forms = document.querySelectorAll("form[data-pending-message]");
 
 for (const form of forms) {
   form.addEventListener("submit", (event) => {
+    if (event.defaultPrevented) return;
     if (form.dataset.submitting === "true") {
       event.preventDefault();
       return;

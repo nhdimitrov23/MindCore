@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "funding_macros.html" import status_label %}
 {% block title %}Администраторски панел · Dead Air{% endblock %}
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
@@ -33,6 +34,7 @@
       <div id="main-content" class="workspace-intro" tabindex="-1">
         <h1>Администраторски панел</h1>
         <p>Прегледайте резервациите, заявленията, профилите и примерните спонсорски бюджети.</p>
+        <p><a class="action action-secondary" href="{{ url_for('checkout.admin_offers') }}">Ваучери, кодове и пакети</a></p>
       </div>
       {% if error %}
         <p class="form-error" role="alert" tabindex="-1" data-confirmation>{{ error }}</p>
@@ -183,6 +185,26 @@
           <button class="action action-primary" type="submit">Създайте профил и бюджет</button>
           <span class="form-status" role="status"></span>
         </form>
+
+        <h3>Последна активност във фонда</h3>
+        {% if funding_activity %}
+          <ul class="slot-list funding-history">
+            {% for entry in funding_activity %}
+              <li>
+                <div>
+                  <strong>{{ entry.sponsor }}</strong>
+                  <p class="slot-time">{{ entry.occurred_at|slot_time }}</p>
+                </div>
+                <div class="funding-history-detail">
+                  <span class="funding-state" data-state="{{ entry.status }}">{{ status_label(entry.status) }}</span>
+                  <strong>{% if entry.status in ("credited", "refunded") %}+{% elif entry.status in ("reserved", "course") %}−{% endif %}{{ entry.amount_cents|abs|euro }}</strong>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Няма записани демонстрационни вноски или разходи за резервации.</p>
+        {% endif %}
 
         <h3>Последни бюджетни промени</h3>
         {% if adjustments %}

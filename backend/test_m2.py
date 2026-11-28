@@ -16,6 +16,19 @@ def form_token(response):
     return token.group(1)
 
 
+def prepare_checkout(client, path, **selection):
+    form = client.get(path)
+    if form.status_code != 200:
+        return form, None
+    review = client.post(path, data={"csrf_token": form_token(form), **selection})
+    if review.status_code != 200:
+        return review, None
+    quote = re.search(r'name="quote" value="([^"]+)"', review.get_data(as_text=True))
+    if quote is None:
+        raise AssertionError("Checkout review did not include a quote.")
+    return review, {"csrf_token": form_token(review), "quote": quote[1], "outcome": "credited"}
+
+
 class MilestoneTwoTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
@@ -108,12 +121,12 @@ class MilestoneTwoTests(unittest.TestCase):
     def test_reservation_only_uses_the_signed_in_person_and_rejects_a_repeat(self):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
-            patch("backend.slots.get_person_slots", return_value=([], [])),
+            patch("backend.slots.get_person_slots", return_value=([], [], {})),
             patch("backend.slots.get_therapists", return_value=[]),
             patch("backend.slots.reserve_slot", side_effect=[4, None, 4, None]) as reserve,
         ):
             dashboard = self.client.get("/slots")
-            self.assertIn("В момента няма свободни часове.", dashboard.get_data(as_text=True))
+            self.assertIn("Няма свободни часове през този месец.", dashboard.get_data(as_text=True))
             token = form_token(dashboard)
             data = {"csrf_token": token, "person_id": "999"}
             self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)
@@ -128,13 +141,14 @@ class MilestoneTwoTests(unittest.TestCase):
             self.assertNotIn("Резервацията е потвърдена.", failed_retry.get_data(as_text=True))
             self.assertNotIn("Резервацията е потвърдена.", self.client.get("/slots").get_data(as_text=True))
         self.assertEqual([call.args for call in reserve.call_args_list], [(3, 1)] * 4)
+        self.assertTrue(all(call.kwargs == {"donated_only": True} for call in reserve.call_args_list))
 
     def test_participant_filters_reject_invalid_input_before_querying_slots(self):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
-            patch("backend.slots.get_person_slots", return_value=([], [])) as slots,
+            patch("backend.slots.get_person_slots", return_value=([], [], {})) as slots,
         ):
-            for query in ("day=2030-02-30", "day=0", "kind=unknown"):
+            for query in ("day=2030-02-30", "day=0", "month=2030-13", "month=2030-2", "kind=unknown"):
                 with self.subTest(query=query):
                     response = self.client.get(f"/slots?{query}")
                     self.assertEqual(response.status_code, 400)

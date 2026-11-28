@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "funding_macros.html" import language_picker, status_label with context %}
+{% set english = language == "en" %}
+{% set state = contribution.status if contribution else "amount" %}
+{% set titles = {
+  "amount": ("Добави финансиране", "Add funding"),
+  "pending": ("Преглед на вноската", "Review contribution"),
+  "credited": ("Вноската е добавена", "Contribution added"),
+  "declined": ("Демо плащането е отказано", "Demo payment declined"),
+  "cancelled": ("Вноската е отменена", "Contribution cancelled")
+} %}
+{% block language %}{{ language }}{% endblock %}
+{% block skip_label %}{{ 'Skip to content' if english else 'Към съдържанието' }}{% endblock %}
+{% block title %}{{ titles[state][1 if english else 0] }} · Dead Air{% endblock %}
+{% block scripts %}
+  {% if state == "pending" %}
+    <script src="{{ url_for('static', filename='funding_checkout.js') }}" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        {{ language_picker(language) }}
+      </header>
+
+      <div id="main-content" class="workspace-intro funding-intro" tabindex="-1">
+        <a href="{{ url_for('slots.sponsor_dashboard', lang=language) }}">{{ "Back to sponsor dashboard" if english else "Към таблото на спонсора" }}</a>
+        <h1{% if contribution and state != "pending" %} tabindex="-1" data-confirmation{% endif %}>{{ titles[state][1 if english else 0] }}</h1>
+        <p class="funding-notice"><strong>{{ "Demo payment" if english else "Демо плащане" }}</strong> · {{ "No real money will be charged." if english else "Няма да бъдат таксувани реални пари." }}</p>
+      </div>
+
+      <div class="funding-grid">
+        <section class="workspace-panel funding-panel" aria-labelledby="funding-action">
+          {% if error %}
+            <p class="form-error" role="alert" tabindex="-1" data-confirmation>{{ error }}</p>
+          {% endif %}
+
+          {% if state == "amount" %}
+            <h2 id="funding-action">{{ "Contribution amount" if english else "Сума на вноската" }}</h2>
+            <form class="form-stack" method="post" data-pending-message="{{ 'Preparing checkout…' if english else 'Подготовка на вноската…' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="contribution_id" value="{{ contribution_id }}">
+              <label for="contribution-amount">{{ "Amount in euros (€)" if english else "Сума в евро (€)" }}</label>
+              <input id="contribution-amount" name="amount" inputmode="decimal" maxlength="11" value="{{ amount }}" aria-describedby="contribution-hint" {% if error %}aria-invalid="true"{% endif %} required>
+              <span id="contribution-hint" class="password-hint">{{ "For example, 100 or 25.50." if english else "Например 100 или 25,50." }}</span>
+              <button class="action action-primary" type="submit">{{ "Review contribution" if english else "Прегледай вноската" }}</button>
+              <span class="form-status" role="status"></span>
+            </form>
+          {% elif state == "pending" %}
+            {% set payment_cents = contribution.amount_cents %}
+            {% include "demo_card_form.html" %}
+          {% else %}
+            <h2 id="funding-action">{{ "Contribution details" if english else "Данни за вноската" }}</h2>
+            <p>
+              {% if state == "credited" %}
+                {{ "The demo contribution is recorded in your sponsor fund." if english else "Демонстрационната вноска е записана в спонсорския ви фонд." }}
+              {% else %}
+                {{ "Your balance was unchanged by this contribution." if english else "Тази вноска не промени наличността във фонда." }}
+              {% endif %}
+            </p>
+            <dl class="funding-receipt">
+              <div><dt>{{ "Status" if english else "Статус" }}</dt><dd><span class="funding-state" data-state="{{ state }}">{{ status_label(state, language) }}</span></dd></div>
+              <div><dt>{{ "Recorded at" if english else "Записана на" }}</dt><dd>{{ contribution.resolved_at|slot_time }}</dd></div>
+              <div><dt>{{ "Reference" if english else "Номер на вноската" }}</dt><dd>{{ contribution.id }}</dd></div>
+            </dl>
+            <a class="action action-primary" href="{{ url_for('slots.sponsor_dashboard', lang=language) }}">{{ "View sponsor fund" if english else "Към спонсорския фонд" }}</a>
+            {% if state != "credited" %}
+              <a class="funding-retry" href="{{ url_for('funding.new_contribution', lang=language) }}">{{ "Start a new contribution" if english else "Започни нова вноска" }}</a>
+            {% endif %}
+          {% endif %}
+        </section>
+
+        <aside class="workspace-panel funding-summary" aria-labelledby="funding-summary">
+          <h2 id="funding-summary">{{ "Sponsor fund" if english else "Спонсорски фонд" }}</h2>
+          <dl>
+            {% if contribution %}
+              <div>
+                <dt>{{ "Contribution" if english else "Вноска" }}</dt>
+                <dd>{{ contribution.amount_cents|euro(language) }}</dd>
+              </div>
+            {% endif %}
+            <div>
+              <dt>{{ "Available balance" if english else "Наличност във фонда" }}</dt>
+              <dd>{{ balance_cents|euro(language) }}</dd>
+            </div>
+          </dl>
+          <p>{{ "The shared fund helps cover sponsored appointments." if english else "Общият фонд покрива разходите за финансирани часове." }}</p>
+        </aside>
+      </div>
+    </div>
+  </main>
+{% endblock %}

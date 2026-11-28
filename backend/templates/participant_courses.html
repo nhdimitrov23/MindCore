@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Пакети и кодове · Dead Air{% endblock %}
+{% block body %}
+<main class="workspace" data-register="calm">
+  <div class="workspace-content">
+    <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a><a href="{{ url_for('slots.dashboard') }}">Към часовете</a></header>
+    <div id="main-content" class="workspace-intro" tabindex="-1">
+      <h1>Пакети и кодове</h1>
+      <p>Демо цени и плащания.</p>
+    </div>
+    <section class="workspace-section workspace-panel" aria-labelledby="packages-heading">
+      <h2 id="packages-heading">Пакети от посещения</h2>
+      {% if courses %}
+        <ul class="slot-list">
+          {% for course in courses %}
+            {% set regular = standard_cents * course.session_count %}
+            <li>
+              <div>
+                <strong>{{ course.title }}</strong>
+                <p>{{ course.specialist }} · {{ course.session_count }} стандартни посещения</p>
+                <p>{{ (regular - regular * course.discount_percent // 100 + platform_fee)|euro }} общо за пакета · {{ (regular + platform_fee * course.session_count)|euro }} при отделни резервации</p>
+              </div>
+              <a class="action action-primary" href="{{ url_for('checkout.course_page', course_id=course.id) }}">Изберете пакет</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="empty-state">Няма публикувани пакети.</p>{% endif %}
+    </section>
+    <section class="workspace-section" aria-labelledby="credit-heading">
+      <h2 id="credit-heading">Вашите закупени пакети</h2>
+      {% if credits %}
+        <ul class="slot-list">
+          {% for credit in credits %}
+            <li><strong>{{ credit.title }} · {{ credit.specialist }}</strong><span>Оставащи посещения {{ credit.remaining }}</span></li>
+          {% endfor %}
+        </ul>
+        <p>За да използвате посещение, изберете стандартен час при специалиста от пакета.</p>
+      {% else %}<p class="empty-state">Нямате закупени пакети.</p>{% endif %}
+    </section>
+    <section id="offers" class="workspace-section" aria-labelledby="offers-heading">
+      <h2 id="offers-heading">Вашите ваучери и кодове</h2>
+      {% if offers %}
+        {% set scopes = {"session": "за час", "course": "за пакет", "both": "за час или пакет"} %}
+        <ul class="slot-list">
+          {% for offer in offers %}
+            <li>
+              <div>
+                <strong>{{ "Ваучер за първа среща" if offer.kind == "voucher" else ("Отстъпка " ~ offer.discount_percent ~ "% " ~ scopes[offer.scope]) }}</strong>
+                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% endif %}</p>
+              </div>
+              <code>{{ offer.code }}</code>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}<p class="empty-state">Кодовете, издадени за вашия профил, ще се покажат тук.</p>{% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

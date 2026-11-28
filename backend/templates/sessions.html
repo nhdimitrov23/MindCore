@@ -15,7 +15,7 @@
         {% for kind, rates in choices.items() %}
           <section class="workspace-section workspace-panel" aria-labelledby="session-{{ kind }}">
             <h2 id="session-{{ kind }}">{{ rates.label }} час</h2>
-            <p class="session-price">{{ rates.person_cents|euro }}</p>
+            <p class="session-price">{{ kind|slot_total|euro }} общо</p>
             {% if kind == "standard" %}
               <p>Запазете свободен час на стандартната предложена цена.</p>
             {% else %}

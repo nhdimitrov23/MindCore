@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="bg">
+<html lang="{% block language %}bg{% endblock %}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
   {% block scripts %}{% endblock %}
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Към съдържанието</a>
+  <a class="skip-link" href="#main-content">{% block skip_label %}Към съдържанието{% endblock %}</a>
   {% block body %}{% endblock %}
 </body>
 </html>

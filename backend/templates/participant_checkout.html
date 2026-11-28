@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Преглед на плащането · Dead Air{% endblock %}
+{% block scripts %}
+  {% if quote and not price.credit_id %}
+    <script src="{{ url_for('static', filename='funding_checkout.js') }}" defer></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a></header>
+      <div id="main-content" class="workspace-intro funding-intro" tabindex="-1">
+        {% if mode == "slot" %}
+          <a href="{{ url_for('slots.dashboard', **filters) }}">Към свободните часове</a>
+          <h1>Резервация на час</h1>
+          <p>{{ item.specialist }} · {{ item.starts_at|slot_time }}</p>
+        {% else %}
+          <a href="{{ url_for('checkout.courses') }}">Към пакетите и кодовете</a>
+          <h1>{{ item.title }}</h1>
+          <p>{{ item.specialist }} · {{ item.session_count }} посещения</p>
+        {% endif %}
+        <p class="funding-notice"><strong>Демо плащане</strong> · Няма да бъдат таксувани реални пари.</p>
+      </div>
+      <div class="funding-grid">
+        <section class="workspace-panel funding-panel" aria-labelledby="funding-action">
+          {% if error %}<p class="form-error" role="alert" data-confirmation tabindex="-1">{{ error }}</p>{% endif %}
+          {% if quote and price.credit_id %}
+            <h2 id="funding-action">Използвайте посещение от пакета</h2>
+            <p>При потвърждение ще използвате едно предплатено посещение.</p>
+            <form method="post" action="{{ url_for('checkout.confirm') }}" data-pending-message="Потвърждаване…">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="quote" value="{{ quote }}">
+              <button class="action action-primary" name="outcome" value="use_credit" type="submit">Потвърдете резервацията</button>
+              <span class="form-status" role="status"></span>
+            </form>
+          {% elif quote %}
+            {% set payment_cents = price.charge %}
+            {% set payment_action = url_for('checkout.confirm') %}
+            {% set payment_quote = quote %}
+            {% include "demo_card_form.html" %}
+          {% else %}
+            <h2 id="funding-action">Ваучер или отстъпка</h2>
+            <form class="form-stack" method="post" data-pending-message="Изчисляване на сумата…">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if mode == "slot" %}
+                <label for="booking-voucher">Ваучер за първа среща{% if item.kind == "sponsored" %} (задължителен){% endif %}</label>
+                <input id="booking-voucher" name="voucher" value="{{ values.get('voucher', '') }}" maxlength="32"
+                       autocomplete="off"{% if item.kind == "sponsored" %} required{% endif %}>
+              {% endif %}
+              {% if mode == "course" or item.kind != "sponsored" %}
+                <label for="booking-discount">Код за отстъпка</label>
+                <input id="booking-discount" name="discount" value="{{ values.get('discount', '') }}" maxlength="32" autocomplete="off">
+              {% endif %}
+              {% set remaining_credits = credits | selectattr("remaining") | list %}
+              {% if remaining_credits %}
+                <label for="booking-credit">Предплатено посещение</label>
+                <select id="booking-credit" name="credit_id">
+                  <option value="">Без пакет</option>
+                  {% for credit in remaining_credits %}
+                    <option value="{{ credit.id }}" {% if values.get('credit_id') == credit.id|string %}selected{% endif %}>{{ credit.title }} · оставащи {{ credit.remaining }}</option>
+                  {% endfor %}
+                </select>
+              {% endif %}
+              <button class="action action-primary" type="submit">Прегледайте сумата</button>
+              <span class="form-status" role="status"></span>
+            </form>
+            <p><a href="{{ url_for('checkout.courses') }}#offers">Вашите ваучери и кодове</a></p>
+          {% endif %}
+        </section>
+        <aside class="workspace-panel funding-summary" aria-labelledby="booking-summary">
+          <h2 id="booking-summary">Разбивка на сумата</h2>
+          <dl>
+            {% set subtotal = price.subtotal if price else (regular_cents - regular_cents * item.discount_percent // 100 if mode == "course" else regular_cents) %}
+            {% set fee = price.fee if price else platform_fee %}
+            {% if price and price.credit_id %}
+              <div><dt>Предплатено посещение</dt><dd>{{ subtotal|euro }}</dd></div>
+            {% elif values.get("voucher") and price or (mode == "slot" and item.kind == "sponsored") %}
+              <div><dt>Среща с ваучер</dt><dd>{{ subtotal|euro }}</dd></div>
+            {% else %}
+              <div><dt>{{ "Стандартна цена на посещенията" if mode == "course" else "Цена на срещата" }}</dt><dd>{{ regular_cents|euro }}</dd></div>
+              {% if subtotal < regular_cents %}
+                <div><dt>{{ "Отстъпка от кода" if price and price.promotion_id else "Отстъпка за пакет" }}</dt><dd>−{{ (regular_cents - subtotal)|euro }}</dd></div>
+              {% endif %}
+            {% endif %}
+            {% if fee %}
+              <div><dt>Такса на платформата</dt><dd>{{ fee|euro }}</dd></div>
+            {% endif %}
+            <div><dt>Общо дължимо</dt><dd>{{ (subtotal + fee)|euro }}</dd></div>
+          </dl>
+          {% if price and mode == "course" and values.get("discount") and not price.promotion_id %}
+            <p>Пакетната цена вече е равна или по-ниска. Кодът остава наличен.</p>
+          {% endif %}
+        </aside>
+      </div>
+    </div>
+  </main>
+{% endblock %}

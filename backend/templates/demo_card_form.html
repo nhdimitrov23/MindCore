@@ -1,0 +1,68 @@
+            {% set demo = {
+              "first": "Alex",
+              "last": "Demo",
+              "credited": "4242 4242 4242 4242",
+              "declined": "4000 0000 0000 0002",
+              "cvv": "123"
+            } %}
+            <div class="funding-card-heading">
+              <h2 id="funding-action">{{ "Card details" if english else "Данни за картата" }}</h2>
+              <button class="action action-secondary" type="button" data-fill-demo-card="credited" disabled>{{ "Fill demo card" if english else "Попълни демо карта" }}</button>
+            </div>
+            <p class="funding-card-hint">{{ "Use demo card details only. The card fields stay in your browser." if english else "Използвайте само данни за демо карта. Данните от полетата остават в браузъра ви." }}</p>
+            <noscript><p class="form-error">{{ "JavaScript is required to simulate the card payment." if english else "За симулиране на плащането с карта е необходим JavaScript." }}</p></noscript>
+
+            <form id="funding-card-form"{% if payment_action %} action="{{ payment_action }}"{% endif %} class="form-stack funding-card-form" method="post" autocomplete="off" novalidate data-funding-checkout
+                  data-approved-card="{{ demo.credited }}" data-declined-card="{{ demo.declined }}"
+                  data-first-name="{{ demo.first }}" data-last-name="{{ demo.last }}" data-demo-cvv="{{ demo.cvv }}"
+                  data-filled-message="{{ 'Demo card filled in.' if english else 'Данните за демо картата са попълнени.' }}"
+                  data-mismatch-error="{{ 'These details do not match a demo card. Check the demo card details below.' if english else 'Данните не съвпадат с демо карта. Проверете примерните данни по-долу.' }}"
+                  data-pending-message="{{ 'Processing demo payment…' if english else 'Обработка на демо плащането…' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="outcome">{% if payment_quote %}<input type="hidden" name="quote" value="{{ payment_quote }}">{% endif %}
+              <p class="form-error" role="alert" tabindex="-1" hidden></p>
+              <div class="funding-card-fields">
+                <div>
+                  <label for="demo-card-first">{{ "First name" if english else "Име" }}</label>
+                  <input id="demo-card-first" maxlength="50" required data-error="{{ 'Enter a first name as one word using only letters.' if english else 'Въведете име от една дума само с букви.' }}">
+                </div>
+                <div>
+                  <label for="demo-card-last">{{ "Last name" if english else "Фамилия" }}</label>
+                  <input id="demo-card-last" maxlength="50" required data-error="{{ 'Enter a last name as one word using only letters.' if english else 'Въведете фамилия от една дума само с букви.' }}">
+                </div>
+                <div class="funding-card-number">
+                  <label for="demo-card-number">{{ "Card number" if english else "Номер на картата" }}</label>
+                  <input id="demo-card-number" inputmode="numeric" placeholder="0000 0000 0000 0000" maxlength="19" required
+                         data-error="{{ 'Enter all 16 digits in four groups of four.' if english else 'Въведете 16 цифри в четири групи по четири.' }}">
+                </div>
+                <div>
+                  <label for="demo-card-expiry">{{ "Expiry date (MM/YY)" if english else "Валидна до (ММ/ГГ)" }}</label>
+                  <input id="demo-card-expiry" inputmode="numeric" placeholder="{{ 'MM/YY' if english else 'ММ/ГГ' }}" maxlength="5" required
+                         data-error="{{ 'Enter an expiry date in MM/YY that has not passed.' if english else 'Въведете неизтекла дата във формат ММ/ГГ.' }}">
+                </div>
+                <div>
+                  <label for="demo-card-cvv">CVV</label>
+                  <input id="demo-card-cvv" type="password" inputmode="numeric" placeholder="•••" minlength="3" maxlength="3" required
+                         data-error="{{ 'Enter a three-digit CVV.' if english else 'Въведете трицифрен CVV.' }}">
+                </div>
+              </div>
+              <div class="funding-actions">
+                <button class="action action-primary" type="submit" data-start-demo-payment disabled>{{ "Pay" if english else "Плати" }} {{ payment_cents|euro(language) }}</button>
+                <button class="action action-secondary" type="submit" form="funding-cancel-form" name="outcome" value="cancelled">{{ "Cancel" if english else "Отмени" }}</button>
+              </div>
+              <span class="form-status" role="status"></span>
+            </form>
+            <form id="funding-cancel-form" method="post"{% if payment_action %} action="{{ payment_action }}"{% endif %}>{% if payment_quote %}<input type="hidden" name="quote" value="{{ payment_quote }}">{% endif %}
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            </form>
+
+            <details class="funding-demo-options">
+              <summary>{{ "Demo card details and decline test" if english else "Данни за демо карта и тест за отказ" }}</summary>
+              <dl class="funding-demo-values">
+                <div><dt>{{ "Name" if english else "Име" }}</dt><dd>{{ demo.first }} {{ demo.last }}</dd></div>
+                <div><dt>{{ "Approved card" if english else "Карта за успешно плащане" }}</dt><dd><code>{{ demo.credited }}</code></dd></div>
+                <div><dt>{{ "Declined card" if english else "Карта за отказано плащане" }}</dt><dd><code>{{ demo.declined }}</code></dd></div>
+                <div><dt>{{ "Expiry and CVV" if english else "Валидност и CVV" }}</dt><dd><code data-demo-expiry>{{ "MM/YY" if english else "ММ/ГГ" }}</code> · <code>{{ demo.cvv }}</code></dd></div>
+              </dl>
+              <button class="action action-secondary" type="button" data-fill-demo-card="declined" disabled>{{ "Fill declined card" if english else "Попълни карта за отказ" }}</button>
+            </details>

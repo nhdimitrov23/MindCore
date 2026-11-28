@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Резултат от плащането · Dead Air{% endblock %}
+{% block body %}
+<main class="workspace" data-register="calm">
+  <div class="workspace-content">
+    <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a></header>
+    <div id="main-content" class="workspace-intro" tabindex="-1">
+      <h1>{% if order.released_at %}Резервацията е отменена{% elif order.status == "declined" %}Демо плащането е отказано{% elif order.status == "cancelled" %}Плащането е отменено{% elif order.course_id %}Пакетът е добавен{% else %}Резервацията е потвърдена{% endif %}</h1>
+      <p>{{ order.specialist }} · {{ order.title if order.course_id else order.starts_at|slot_time }}</p>
+    </div>
+    <section class="workspace-section workspace-panel" aria-labelledby="receipt-heading">
+      <h2 id="receipt-heading">Данни за поръчката</h2>
+      <dl class="funding-receipt">
+        <div><dt>Номер</dt><dd>{{ order.id }}</dd></div>
+        {% if order.status == "credited" and order.platform_fee_cents %}
+          <div><dt>{{ "Пакет" if order.course_id else "Среща" }}</dt><dd>{{ (order.charge_cents - order.platform_fee_cents)|euro }}</dd></div>
+          <div><dt>Такса на платформата</dt><dd>{{ order.platform_fee_cents|euro }}</dd></div>
+        {% endif %}
+        <div><dt>Общо демо плащане</dt><dd>{{ (order.charge_cents if order.status == "credited" else 0)|euro }}</dd></div>
+        {% if order.status == "credited" and order.course_id %}
+          <div><dt>Закупени посещения</dt><dd>{{ order.session_count }}</dd></div>
+        {% endif %}
+      </dl>
+      {% if order.released_at and order.credit_order_id %}<p>Предплатеното посещение отново е налично.</p>{% endif %}
+      {% if order.status != "credited" %}
+        <p>Можете да започнете ново плащане със същия ваучер или код, ако е още валиден.</p>
+        {% if order.slot_id %}<a class="action action-primary" href="{{ url_for('checkout.slot_page', slot_id=order.slot_id, **filters) }}">Опитайте отново</a>
+        {% else %}<a class="action action-primary" href="{{ url_for('checkout.course_page', course_id=order.course_id) }}">Опитайте отново</a>{% endif %}
+      {% elif order.course_id %}
+        <a class="action action-primary" href="{{ url_for('slots.dashboard', kind='standard') }}">Изберете час за посещение</a>
+      {% endif %}
+      <a class="action action-secondary" href="{{ url_for('slots.dashboard', **filters) }}">Към резервациите</a>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -14,7 +14,7 @@ from psycopg.errors import UniqueViolation
 
 from backend import auth, db
 from backend.main import app
-from backend.test_m2 import form_token
+from backend.test_m2 import form_token, prepare_checkout
 
 
 class DatabaseConfigTests(unittest.TestCase):
@@ -238,18 +238,21 @@ class DatabaseTests(DatabaseTestCase):
                 (datetime.fromisoformat(f"{start}+00:00"),),
             ).fetchone()[0]
 
-        dashboard = person.get("/slots")
+        dashboard = person.get(f"/slots?day={day}")
         path = f"/slots/{slot_id}/reserve"
         self.assertIn(path, dashboard.get_data(as_text=True))
         reserve = {"csrf_token": form_token(dashboard)}
         competitor = login("person@dead-air.example")
-        competitor_token = form_token(competitor.get("/slots"))
+        checkout_path = person.post(path, data=reserve).location
+        self.assertEqual(checkout_path, f"/checkout/slots/{slot_id}")
+        _, first_quote = prepare_checkout(person, checkout_path)
+        _, second_quote = prepare_checkout(competitor, checkout_path)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(person.post, path, data=reserve)
-            second = pool.submit(competitor.post, path, data={"csrf_token": competitor_token})
+            first = pool.submit(person.post, "/checkout/confirm", data=first_quote)
+            second = pool.submit(competitor.post, "/checkout/confirm", data=second_quote)
             statuses = sorted((first.result().status_code, second.result().status_code))
         self.assertEqual(statuses, [303, 409])
-        self.assertEqual(person.post(path, data=reserve).status_code, 409)
+        self.assertEqual(person.get(checkout_path).status_code, 409)
         self.assertIn("Резервиран", specialist.get("/slots").get_data(as_text=True))
 
         cookie = person.get_cookie(auth.COOKIE_NAME).value
@@ -262,7 +265,7 @@ class DatabaseTests(DatabaseTestCase):
                 """,
                 (slot_id,),
             ).fetchall()
-            self.assertEqual(booking, [("person@dead-air.example", 4000, 4000)])
+            self.assertEqual(booking, [("person@dead-air.example", 4100, 4000)])
         self.assertEqual(person.post("/logout", data=reserve).status_code, 303)
         self.assertEqual(person.get("/slots").location, "/login")
         with db.connect() as connection:

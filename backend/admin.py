@@ -23,10 +23,10 @@ from pydantic import (
 )
 
 from backend import auth, db
+from backend.funding import MAX_BALANCE_CENTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
 routes = Blueprint("admin", __name__, url_prefix="/admin")
-MAX_BALANCE_CENTS = 2**31 - 1
 ROLE_LABELS = {
     "person": "Участник",
     "specialist": "Специалист",
@@ -46,23 +46,6 @@ class ReviewFields(BaseModel):
 
 class RemovalFields(BaseModel):
     confirmed: Literal["yes"]
-
-
-class AmountFields(BaseModel):
-    amount: Annotated[str, StringConstraints(
-        strip_whitespace=True, pattern=r"^[0-9]{1,8}([.,][0-9]{1,2})?$"
-    )]
-
-    @field_validator("amount")
-    @classmethod
-    def amount_fits_balance(cls, amount):
-        if Decimal(amount.replace(",", ".")) * 100 > MAX_BALANCE_CENTS:
-            raise ValueError("Amount exceeds the maximum balance.")
-        return amount
-
-    @property
-    def amount_cents(self):
-        return int(Decimal(self.amount.replace(",", ".")) * 100)
 
 
 class SponsorFields(auth.LoginFields, AmountFields):
@@ -158,6 +141,35 @@ def render_dashboard(error=None, status=200):
             LIMIT 20
             """
         ).fetchall()
+        funding_activity = cursor.execute(
+            """
+            SELECT a.display_name AS sponsor, c.status, c.amount_cents,
+                   COALESCE(c.resolved_at, c.created_at) AS occurred_at
+            FROM sponsor_contributions AS c
+            JOIN sponsor_funds AS f ON f.id = c.fund_id
+            JOIN accounts AS a ON a.id = f.sponsor_id
+            UNION ALL
+            SELECT a.display_name, movement.status, movement.amount_cents, movement.occurred_at
+            FROM funding_entries AS e
+            JOIN bookings AS b ON b.id = e.booking_id
+            JOIN slots AS s ON s.id = b.slot_id
+            JOIN sponsor_funds AS f ON f.id = e.fund_id
+            JOIN accounts AS a ON a.id = f.sponsor_id
+            CROSS JOIN LATERAL (VALUES
+                (b.created_at, 'reserved', -e.amount_cents),
+                (s.cancelled_at, 'refunded', e.amount_cents)
+            ) AS movement (occurred_at, status, amount_cents)
+            WHERE movement.occurred_at IS NOT NULL
+            UNION ALL
+            SELECT a.display_name, 'course', -e.amount_cents, o.created_at
+            FROM course_funding_entries AS e
+            JOIN participant_orders AS o ON o.id = e.order_id
+            JOIN sponsor_funds AS f ON f.id = e.fund_id
+            JOIN accounts AS a ON a.id = f.sponsor_id
+            ORDER BY occurred_at DESC, sponsor, status, amount_cents
+            LIMIT 20
+            """
+        ).fetchall()
     return render_template(
         "admin.html",
         upcoming=upcoming,
@@ -166,6 +178,7 @@ def render_dashboard(error=None, status=200):
         accounts=accounts,
         sponsors=sponsors,
         adjustments=adjustments,
+        funding_activity=funding_activity,
         active_budget=sum(s["balance_cents"] for s in sponsors if s["status"] == "active"),
         booking_types=BOOKING_TYPES,
         role_labels=ROLE_LABELS,
@@ -347,6 +360,7 @@ def remove_account(account_id):
             DELETE FROM slots AS s
             WHERE s.specialist_id = %s AND s.starts_at > now()
               AND NOT EXISTS (SELECT 1 FROM bookings WHERE slot_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM participant_orders WHERE slot_id = s.id)
             """,
             (account_id,),
         )
@@ -355,6 +369,9 @@ def remove_account(account_id):
             SELECT EXISTS (SELECT 1 FROM slots WHERE specialist_id = %(id)s)
                 OR EXISTS (SELECT 1 FROM bookings WHERE person_id = %(id)s)
                 OR EXISTS (SELECT 1 FROM sponsor_funds WHERE sponsor_id = %(id)s)
+                OR EXISTS (SELECT 1 FROM participant_orders WHERE person_id = %(id)s)
+                OR EXISTS (SELECT 1 FROM session_courses WHERE specialist_id = %(id)s)
+                OR EXISTS (SELECT 1 FROM checkout_promotions WHERE person_id = %(id)s OR specialist_id = %(id)s)
                 OR EXISTS (SELECT 1 FROM volunteer_applications WHERE account_id = %(id)s)
                 OR EXISTS (SELECT 1 FROM booking_messages WHERE sender_id = %(id)s)
             """,
