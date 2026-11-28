@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}Администраторски панел · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% macro csrf() %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+{% macro review(url, name, can_approve=true) %}
+  <form method="post" action="{{ url }}" data-pending-message="Записване на решението…">
+    {{ csrf() }}
+    <div class="admin-actions">
+      {% if can_approve %}
+        <button class="action action-primary" type="submit" name="decision" value="approve" aria-label="Одобрете заявлението на {{ name }}">Одобрете</button>
+      {% endif %}
+      <button class="action action-secondary" type="submit" name="decision" value="reject" aria-label="Отхвърлете заявлението на {{ name }}">Отхвърлете</button>
+    </div>
+    <span class="form-status" role="status"></span>
+  </form>
+{% endmacro %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="Излизане…">
+          {{ csrf() }}
+          <button class="action action-secondary" type="submit">Изход</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </header>
+
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>Администраторски панел</h1>
+        <p>Прегледайте резервациите, заявленията, профилите и примерните спонсорски бюджети.</p>
+      </div>
+      {% if error %}
+        <p class="form-error" role="alert" tabindex="-1" data-confirmation>{{ error }}</p>
+      {% endif %}
+      {% for message in get_flashed_messages(category_filter=["admin_success"]) %}
+        <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+      {% endfor %}
+
+      <dl class="fund-summary">
+        <div>
+          <dt><a href="#upcoming-heading">Предстоящи резервации</a></dt>
+          <dd>{{ upcoming|length }}</dd>
+        </div>
+        <div>
+          <dt><a href="#specialists-heading">Чакащи специалисти</a></dt>
+          <dd>{{ specialists|length }}</dd>
+        </div>
+        <div>
+          <dt><a href="#volunteers-heading">Чакащи доброволци</a></dt>
+          <dd>{{ volunteers|length }}</dd>
+        </div>
+        <div>
+          <dt><a href="#accounts-heading">Профили</a></dt>
+          <dd>{{ accounts|length }}</dd>
+        </div>
+        <div>
+          <dt><a href="#budgets-heading">Наличен примерен бюджет</a></dt>
+          <dd>{{ active_budget|euro }}</dd>
+        </div>
+      </dl>
+
+      <section class="workspace-section workspace-panel" aria-labelledby="upcoming-heading">
+        <h2 id="upcoming-heading">Предстоящи резервации</h2>
+        {% if upcoming %}
+          <ul class="slot-list">
+            {% for booking in upcoming %}
+              <li>
+                <div class="slot-content">
+                  <strong class="slot-kind">{{ booking_types[booking.kind].label }} · № {{ booking.id }}</strong>
+                  <p>{{ booking.specialist }}</p>
+                  <p class="slot-time">{{ booking.starts_at|slot_time }} – {{ booking.ends_at|slot_time }}</p>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Няма предстоящи резервации.</p>
+        {% endif %}
+      </section>
+
+      <div class="dashboard-grid workspace-section">
+        <section class="workspace-section workspace-panel" aria-labelledby="specialists-heading">
+          <h2 id="specialists-heading">Заявления на специалисти</h2>
+          {% if specialists %}
+            <ul class="slot-list">
+              {% for specialist in specialists %}
+                <li>
+                  <div class="slot-content">
+                    <strong>{{ specialist.display_name }}</strong>
+                    <p>{{ specialist.email }}</p>
+                    {% if specialist.ready %}
+                      <p><strong>Квалификация</strong> {{ specialist.qualification }}</p>
+                      <p><strong>Град</strong> {{ specialist.city }}{% if specialist.office_address %} · {{ specialist.office_address }}{% endif %}</p>
+                    {% else %}
+                      <p>Кандидатът още попълва профила си.</p>
+                    {% endif %}
+                  </div>
+                  {{ review(url_for("admin.review_specialist", account_id=specialist.id), specialist.email, specialist.ready) }}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">Няма чакащи заявления от специалисти.</p>
+          {% endif %}
+        </section>
+
+        <section class="workspace-section workspace-panel" aria-labelledby="volunteers-heading">
+          <h2 id="volunteers-heading">Заявления на доброволци</h2>
+          {% if volunteers %}
+            <ul class="slot-list">
+              {% for volunteer in volunteers %}
+                <li>
+                  <div class="slot-content">
+                    <strong>{{ volunteer.display_name }}</strong>
+                    <p>{{ volunteer.email }}</p>
+                    <p>{{ volunteer.university }} · {{ volunteer.study_year }} курс</p>
+                    <p class="slot-time">{{ volunteer.created_at|slot_time }}</p>
+                  </div>
+                  {{ review(url_for("admin.review_volunteer", application_id=volunteer.id), volunteer.email) }}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="empty-state">Няма чакащи заявления от доброволци.</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <section class="workspace-section workspace-panel" aria-labelledby="budgets-heading">
+        <h2 id="budgets-heading">Спонсорски бюджети</h2>
+        <p>Бюджетите са примерни. През платформата не се извършват плащания.</p>
+        {% if sponsors %}
+          <ul class="slot-list">
+            {% for sponsor in sponsors %}
+              <li>
+                <div class="slot-content">
+                  <strong>{{ sponsor.display_name }}</strong>
+                  <p>{{ sponsor.balance_cents|euro }} · {{ status_labels[sponsor.status] }}</p>
+                </div>
+                {% if sponsor.status == "active" %}
+                  <details class="admin-details">
+                    <summary aria-label="Променете бюджета на {{ sponsor.display_name }}">Променете бюджета</summary>
+                    <form class="form-stack" method="post" action="{{ url_for('admin.adjust_budget', account_id=sponsor.id) }}" data-pending-message="Записване на корекцията…">
+                      {{ csrf() }}
+                      <label for="direction-{{ sponsor.id }}">Действие</label>
+                      <select name="direction" id="direction-{{ sponsor.id }}" required>
+                        <option value="add">Добавете</option>
+                        <option value="subtract">Намалете</option>
+                      </select>
+                      <label for="budget-{{ sponsor.id }}">Сума (€)</label>
+                      <input id="budget-{{ sponsor.id }}" name="amount" inputmode="decimal" maxlength="11" required>
+                      <label for="reason-{{ sponsor.id }}">Основание</label>
+                      <input id="reason-{{ sponsor.id }}" name="reason" maxlength="300" required>
+                      <button class="action action-primary" type="submit">Запишете промяната</button>
+                      <span class="form-status" role="status"></span>
+                    </form>
+                  </details>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Все още няма спонсорски фондове.</p>
+        {% endif %}
+
+        <h3>Създайте спонсорски профил</h3>
+        <form class="form-stack" method="post" action="{{ url_for('admin.create_sponsor') }}" data-pending-message="Създаване на профила…">
+          {{ csrf() }}
+          <label for="sponsor-name">Име</label>
+          <input id="sponsor-name" name="display_name" maxlength="100" required>
+          <label for="sponsor-email">Имейл</label>
+          <input id="sponsor-email" name="email" type="email" maxlength="254" required>
+          <label for="sponsor-password">Начална парола</label>
+          <input id="sponsor-password" type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password" aria-describedby="sponsor-password-hint" required>
+          <span class="password-hint" id="sponsor-password-hint">Поне 12 знака.</span>
+          <label for="sponsor-amount">Начален бюджет (€)</label>
+          <input id="sponsor-amount" name="amount" inputmode="decimal" maxlength="11" value="0" required>
+          <button class="action action-primary" type="submit">Създайте профил и бюджет</button>
+          <span class="form-status" role="status"></span>
+        </form>
+
+        <h3>Последни бюджетни промени</h3>
+        {% if adjustments %}
+          <ul class="slot-list">
+            {% for adjustment in adjustments %}
+              <li>
+                <div class="slot-content">
+                  <strong>{{ adjustment.sponsor }}</strong>
+                  <p>{{ adjustment.reason }}</p>
+                  <p class="slot-time">{{ adjustment.created_at|slot_time }} · {{ adjustment.admin_name }}</p>
+                </div>
+                <p>
+                  <strong>{{ "+" if adjustment.delta_cents > 0 else "−" }}{{ adjustment.delta_cents|abs|euro }}</strong>
+                  · Наличност след промяната {{ adjustment.balance_after_cents|euro }}
+                </p>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Няма записани бюджетни промени.</p>
+        {% endif %}
+      </section>
+
+      <section class="workspace-section workspace-panel" aria-labelledby="accounts-heading">
+        <h2 id="accounts-heading">Всички профили</h2>
+        <div class="admin-table-wrap" tabindex="0" role="region" aria-labelledby="accounts-heading">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">Име</th>
+                <th scope="col">Имейл</th>
+                <th scope="col">Роля</th>
+                <th scope="col">Състояние</th>
+                <th scope="col">Действие</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for account in accounts %}
+                <tr>
+                  <th scope="row">{{ account.display_name }}</th>
+                  <td>{{ account.email }}</td>
+                  <td>{{ role_labels[account.role] }}</td>
+                  <td>{{ status_labels[account.status] }}</td>
+                  <td>
+                    {% if account.role != "admin" %}
+                      <details class="admin-details">
+                        <summary aria-label="Премахнете профила на {{ account.email }}">Премахнете</summary>
+                        <form class="form-stack" method="post" action="{{ url_for('admin.remove_account', account_id=account.id) }}" data-pending-message="Премахване на профила…">
+                          {{ csrf() }}
+                          <p>Достъпът ще бъде прекратен веднага. Профилът се изтрива, ако няма свързани записи за запазване.</p>
+                          <label class="form-check" for="confirm-{{ account.id }}">
+                            <input type="checkbox" id="confirm-{{ account.id }}" name="confirmed" value="yes" required>
+                            Потвърждавам премахването
+                          </label>
+                          <button class="action action-secondary" type="submit">Премахнете профила</button>
+                          <span class="form-status" role="status"></span>
+                        </form>
+                      </details>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+{% endblock %}

@@ -116,7 +116,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         summary = sponsor.get("/slots").get_data(as_text=True)
         self.assertRegex(summary, r"<dt>Наличност във фонда</dt>\s*<dd>360 €</dd>")
         self.assertRegex(summary, r"<dt>Финансирани резервации</dt>\s*<dd>1</dd>")
-        self.assertNotIn("Демо участник", summary)
+        self.assertNotIn("Участник", summary)
         self.assertNotIn("person@dead-air.example", summary)
         self.assertEqual(sponsor.post(f"/slots/{slot_id}/reserve").status_code, 403)
 
@@ -182,6 +182,88 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertNotIn("<dd>124 €</dd>", own)
         self.assertIn("<dd>124 €</dd>", other)
         self.assertNotIn("<dd>400 €</dd>", other)
+
+    def test_map_only_lists_active_therapists_and_links_to_their_availability(self):
+        with db.connect() as connection:
+            specialist_id = connection.execute(
+                "SELECT id FROM accounts WHERE email = %s", ("specialist@dead-air.example",)
+            ).fetchone()[0]
+            connection.execute(
+                """
+                INSERT INTO account_profiles (account_id, city, office_address, latitude, longitude)
+                VALUES (%s, 'Бургас', 'Примерен кабинет', 42.50, 27.45)
+                """,
+                (specialist_id,),
+            )
+        try:
+            guest = app.test_client()
+            response = guest.get("/therapists")
+            self.assertEqual(response.status_code, 200)
+            page = response.get_data(as_text=True)
+            self.assertIn("Примерен кабинет", page)
+            self.assertIn(f"/slots?specialist={specialist_id}", page)
+            self.assertNotIn("specialist@dead-air.example", page)
+            self.assertEqual(
+                guest.get(f"/slots?specialist={specialist_id}").location,
+                f"/login?specialist={specialist_id}",
+            )
+            with db.connect() as connection:
+                connection.execute("UPDATE accounts SET status = 'pending' WHERE id = %s", (specialist_id,))
+            self.assertNotIn("Примерен кабинет", guest.get("/therapists").get_data(as_text=True))
+        finally:
+            with db.connect() as connection:
+                connection.execute("UPDATE accounts SET status = 'active' WHERE id = %s", (specialist_id,))
+                connection.execute("DELETE FROM account_profiles WHERE account_id = %s", (specialist_id,))
+
+    def test_sponsored_booking_combines_active_funds_and_records_each_amount(self):
+        with db.connect() as connection:
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 1500")
+            for email, amount, status in (
+                ("extra-sponsor@dead-air.example", 2500, "active"),
+                ("disabled-sponsor@dead-air.example", 9000, "disabled"),
+            ):
+                sponsor_id = connection.execute(
+                    """
+                    INSERT INTO accounts (email, display_name, role, status, password_hash)
+                    SELECT %s, 'Допълнителен спонсор', 'sponsor', %s, password_hash
+                    FROM accounts WHERE email = %s
+                    RETURNING id
+                    """,
+                    (email, status, db.DEMO_SPONSOR_EMAIL),
+                ).fetchone()[0]
+                connection.execute(
+                    "INSERT INTO sponsor_funds (sponsor_id, balance_cents) VALUES (%s, %s)",
+                    (sponsor_id, amount),
+                )
+        try:
+            specialist = self.login("specialist")
+            person = self.login("person")
+            first_slot = self.publish(specialist, "sponsored")
+            self.assertIn(f"/slots/{first_slot}/reserve", person.get("/slots").get_data(as_text=True))
+            self.assertEqual(self.reserve(person, first_slot).status_code, 303)
+            second_slot = self.publish(specialist, "sponsored", offset=1)
+            self.assertEqual(self.reserve(person, second_slot).status_code, 409)
+            with db.connect() as connection:
+                entries = connection.execute(
+                    "SELECT amount_cents FROM funding_entries ORDER BY fund_id"
+                ).fetchall()
+                balances = connection.execute(
+                    "SELECT balance_cents FROM sponsor_funds ORDER BY id"
+                ).fetchall()
+            self.assertEqual(entries, [(1500,), (2500,)])
+            self.assertEqual(balances, [(0,), (0,), (9000,)])
+        finally:
+            with db.connect() as connection:
+                connection.execute("DELETE FROM funding_entries")
+                connection.execute(
+                    "DELETE FROM sponsor_funds WHERE sponsor_id NOT IN "
+                    "(SELECT id FROM accounts WHERE email = %s)",
+                    (db.DEMO_SPONSOR_EMAIL,),
+                )
+                connection.execute(
+                    "DELETE FROM accounts WHERE role = 'sponsor' AND email <> %s",
+                    (db.DEMO_SPONSOR_EMAIL,),
+                )
 
     def test_two_requests_for_one_sponsored_slot_only_debit_once(self):
         slot_id = self.publish(self.login("specialist"), "sponsored")

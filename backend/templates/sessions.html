@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Стандартни и намалени часове · Dead Air{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+      </header>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>Стандартни и намалени часове</h1>
+        <p>Изберете вид, за да видите свободните часове. Сумите са предложени и през платформата не се извършват плащания.</p>
+      </div>
+      <div class="session-options">
+        {% for kind, rates in choices.items() %}
+          <section class="workspace-section workspace-panel" aria-labelledby="session-{{ kind }}">
+            <h2 id="session-{{ kind }}">{{ rates.label }} час</h2>
+            <p class="session-price">{{ rates.person_cents|euro }}</p>
+            {% if kind == "standard" %}
+              <p>Запазете свободен час на стандартната предложена цена.</p>
+            {% else %}
+              <p>Тези часове се публикуват от терапевти на по-ниска предложена цена.</p>
+            {% endif %}
+            <a class="action action-primary" href="{{ url_for('slots.dashboard', kind=kind) }}">Вижте свободните часове</a>
+          </section>
+        {% endfor %}
+      </div>
+    </div>
+  </main>
+{% endblock %}

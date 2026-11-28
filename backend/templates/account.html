@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Моят профил · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  {% set specialist = account.role == 'specialist' %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        {% if account.status == 'active' %}
+          <a href="{{ url_for('slots.dashboard') }}">Моето табло</a>
+        {% endif %}
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="action" type="submit">Изход</button>
+        </form>
+      </header>
+      <section id="main-content" tabindex="-1" aria-labelledby="profile-heading">
+        <h1 id="profile-heading">Моят профил</h1>
+        {% if specialist %}
+          {% if account.status == 'pending' %}
+            <p>Профилът ви очаква одобрение. Попълнете данните по-долу. След одобрение ще можете да публикувате часове.</p>
+          {% endif %}
+          <p>След одобрение името, градът, адресът и координатите на кабинета и квалификацията ви могат да се виждат в публичния каталог.</p>
+        {% endif %}
+        {% for message in get_flashed_messages(category_filter=["profile_success"]) %}
+          <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+        {% endfor %}
+        {% if errors %}
+          <ul class="form-error" role="alert">
+            {% for message in errors.values() %}<li>{{ message }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+        <form class="form-stack" method="post" data-pending-message="Запазване на профила…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="display-name">Име</label>
+          <input id="display-name" name="display_name" value="{{ values.display_name|default('') }}"
+                 autocomplete="name" maxlength="100" required{% if errors and 'display_name' in errors %} aria-invalid="true"{% endif %}>
+          <label for="city">Град{% if not specialist %} (по желание){% endif %}</label>
+          <input id="city" name="city" value="{{ values.city|default('') }}" maxlength="100"
+                 {% if specialist %}required{% endif %}{% if errors and 'city' in errors %} aria-invalid="true"{% endif %}>
+          {% if specialist %}
+            <label for="office-address">Публичен адрес на кабинета (по желание)</label>
+            <input id="office-address" name="office_address" value="{{ values.office_address|default('') }}"
+                   maxlength="240"{% if errors and 'office_address' in errors %} aria-invalid="true"{% endif %}>
+            <label for="qualification">Квалификация</label>
+            <input id="qualification" name="qualification" value="{{ values.qualification|default('') }}"
+                   maxlength="300" required{% if errors and 'qualification' in errors %} aria-invalid="true"{% endif %}>
+            <p id="coordinate-hint">
+              Координатите са по желание. В OpenStreetMap отворете „Споделяне“, добавете маркер върху кабинета
+              и използвайте стойностите <code>mlat</code> за ширина и <code>mlon</code> за дължина от пълния линк.
+              <a href="https://wiki.openstreetmap.org/wiki/Browsing#Adding_a_Marker" target="_blank" rel="noopener">Упътване от OpenStreetMap</a>
+            </p>
+            <label for="latitude">Географска ширина</label>
+            <input id="latitude" name="latitude" inputmode="decimal"
+                   value="{{ values.latitude if values.latitude is defined and values.latitude is not none else '' }}"
+                   aria-describedby="coordinate-hint"{% if errors and ('latitude' in errors or 'coordinates' in errors) %} aria-invalid="true"{% endif %}>
+            <label for="longitude">Географска дължина</label>
+            <input id="longitude" name="longitude" inputmode="decimal"
+                   value="{{ values.longitude if values.longitude is defined and values.longitude is not none else '' }}"
+                   aria-describedby="coordinate-hint"{% if errors and ('longitude' in errors or 'coordinates' in errors) %} aria-invalid="true"{% endif %}>
+          {% endif %}
+          <button class="action action-primary" type="submit">Запазване на профила</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </section>
+    </div>
+  </main>
+{% endblock %}

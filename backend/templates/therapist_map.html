@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Карта на терапевтите · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='therapist_map.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+      </header>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>Карта на терапевтите</h1>
+        <p>Разгледайте публичните адреси, които терапевтите са добавили към профилите си.</p>
+      </div>
+      <div class="workspace-panel">
+        <button class="action action-primary" type="button" id="load-therapist-map" hidden>Заредете интерактивната карта</button>
+        <p id="therapist-map-status" role="status"></p>
+        <div id="therapist-map" tabindex="-1" aria-label="Карта на кабинетите по градове" hidden></div>
+        <p class="map-attribution"><a href="https://www.openstreetmap.org/">OpenStreetMap</a></p>
+        <script type="application/json" id="therapist-pins">{{ pins|tojson }}</script>
+      </div>
+      <section class="workspace-section" aria-labelledby="office-heading">
+        <h2 id="office-heading">Адреси на кабинети</h2>
+        {% if offices %}
+          <ul class="slot-list">
+            {% for office in offices %}
+              <li>
+                <div class="slot-content">
+                  <strong>{{ office.display_name }}</strong>
+                  <p>{{ office.city }}, {{ office.office_address }}</p>
+                  {% if office.qualification %}<p>{{ office.qualification }}</p>{% endif %}
+                </div>
+                <div class="dashboard-links">
+                  {% if office.latitude is not none %}
+                    <a href="https://www.openstreetmap.org/?mlat={{ office.latitude }}&amp;mlon={{ office.longitude }}#map=17/{{ office.latitude }}/{{ office.longitude }}" aria-label="Адрес на картата за {{ office.display_name }}">На картата</a>
+                  {% endif %}
+                  <a href="{{ url_for('slots.dashboard', specialist=office.id) }}" aria-label="Свободни часове за {{ office.display_name }}">Свободни часове</a>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Все още няма публикувани адреси на кабинети.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

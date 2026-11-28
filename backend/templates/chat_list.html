@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Разговори по резервации · Dead Air{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
+      </header>
+      <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="chat-list-heading">
+        <h1 id="chat-list-heading">Разговори по резервации</h1>
+        <p>Уточнете часа и начина на провеждане с другия участник в резервацията.</p>
+      </section>
+      <section class="workspace-section workspace-panel" aria-labelledby="threads-heading">
+        <h2 id="threads-heading">Вашите разговори</h2>
+        {% if threads %}
+          <ul class="slot-list">
+            {% for thread in threads %}
+              <li>
+                <div class="slot-content">
+                  <strong class="slot-kind">{{ thread.counterpart }}</strong>
+                  <p class="slot-time">{{ thread.starts_at|slot_time }}</p>
+                </div>
+                <a class="action action-secondary" href="{{ url_for('community.chat', booking_id=thread.id) }}" aria-label="Отворете разговора за {{ thread.starts_at|slot_time }} с {{ thread.counterpart }}">Отворете разговора</a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty-state">Разговорите се появяват след потвърдена резервация.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

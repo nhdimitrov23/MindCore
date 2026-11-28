@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Регистрация · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('auth.login') }}">Вход</a>
+      </header>
+      <section id="main-content" tabindex="-1" aria-labelledby="signup-heading">
+        <h1 id="signup-heading">Регистрация</h1>
+        <p>Създайте профил, за да резервирате или предлагате свободни часове.</p>
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack" method="post" novalidate data-pending-message="Създаване на профил…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <fieldset class="signup-role">
+            <legend>Тип профил</legend>
+            <div class="signup-role-options">
+              <label class="form-check" for="role-person">
+                <input id="role-person" name="role" type="radio" value="person"{% if role != 'specialist' %} checked{% endif %}>
+                Търся подкрепа
+              </label>
+              <label class="form-check" for="role-specialist">
+                <input id="role-specialist" name="role" type="radio" value="specialist"{% if role == 'specialist' %} checked{% endif %}>
+                Аз съм терапевт
+              </label>
+            </div>
+          </fieldset>
+          <label for="email">Имейл</label>
+          <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
+          <label for="password">Парола</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint" required>
+          <span class="password-hint" id="password-hint">Поне 8 знака.</span>
+          <label class="form-check" for="age-confirmed">
+            <input id="age-confirmed" name="age_confirmed" type="checkbox" value="yes"{% if age_confirmed %} checked{% endif %} required>
+            Навършил/а съм 18 години
+          </label>
+          <button class="action action-primary" type="submit">Създаване на профил</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </section>
+    </div>
+  </main>
+{% endblock %}

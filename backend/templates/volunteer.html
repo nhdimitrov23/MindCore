@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Доброволчество · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        {% if account %}
+          <a href="{{ url_for('slots.dashboard') }}">Към профила</a>
+        {% endif %}
+      </header>
+      <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="volunteer-heading">
+        <h1 id="volunteer-heading">Доброволчество за студенти по психология</h1>
+        <p>Кандидатствайте, за да помагате на екипа с информационни материали и организация на инициативи.</p>
+      </section>
+      <section class="workspace-section workspace-panel" aria-labelledby="application-heading">
+        <h2 id="application-heading" tabindex="-1">Кандидатура</h2>
+        {% if error %}<p class="form-error" id="application-error" role="alert">{{ error }}</p>{% endif %}
+        {% if application %}
+          {% set statuses = {"pending": "Очаква преглед", "approved": "Одобрена", "rejected": "Отхвърлена"} %}
+          <p class="empty-state">Статус на кандидатурата<br><strong>{{ statuses[application.status] }}</strong></p>
+          <dl class="slot-prices">
+            <dt>Университет</dt>
+            <dd>{{ application.university }}</dd>
+            <dt>Курс</dt>
+            <dd>{{ application.study_year }}</dd>
+          </dl>
+        {% elif eligible %}
+          <p id="volunteer-form-purpose">Екипът, който разглежда кандидатурата, вижда името и имейла от профила ви, университета и курса ви.</p>
+          <form class="form-stack" method="post" aria-describedby="volunteer-form-purpose{% if error %} application-error{% endif %}" data-pending-message="Изпращане…">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="university">Университет</label>
+            <input id="university" name="university" autocomplete="off" minlength="2" maxlength="120" value="{{ university }}" required>
+            <label for="study-year">Курс</label>
+            <input id="study-year" name="study_year" type="number" min="1" max="6" step="1" value="{{ study_year }}" required>
+            <button class="action action-primary" type="submit">Подайте кандидатура</button>
+            <span class="form-status" role="status"></span>
+          </form>
+        {% elif account %}
+          <p class="empty-state">Кандидатстването е достъпно с активен профил на участник.</p>
+        {% else %}
+          <p>Влезте с профил на участник, за да кандидатствате и да проверите статуса си.</p>
+          <a class="action action-primary" href="{{ url_for('auth.login') }}">Влезте</a>
+          <a class="action action-secondary" href="{{ url_for('auth.signup') }}">Регистрирайте се</a>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

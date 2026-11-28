@@ -12,9 +12,9 @@ import psycopg
 MIGRATIONS = Path(__file__).with_name("migrations")
 DEMO_SPONSOR_EMAIL = "sponsor@dead-air.example"
 DEMO_ACCOUNTS = (
-    ("person@dead-air.example", "Демо участник", "person"),
-    ("specialist@dead-air.example", "Демо специалист", "specialist"),
-    (DEMO_SPONSOR_EMAIL, "Демо спонсор", "sponsor"),
+    ("person@dead-air.example", "Участник", "person"),
+    ("specialist@dead-air.example", "Специалист", "specialist"),
+    (DEMO_SPONSOR_EMAIL, "Спонсор", "sponsor"),
 )
 DEMO_FUND_CENTS = 40_000
 DUMMY_PASSWORD_HASH = "scrypt:65536:8:2:" + "00" * 16 + ":" + "00" * 64
@@ -125,16 +125,53 @@ def seed(password):
         )
 
 
+def create_admin(email, password):
+    """Create a separate admin login while preserving any existing account."""
+    from pydantic import ValidationError
+
+    from backend.auth import LoginFields
+
+    try:
+        fields = LoginFields(email=email, password=password)
+    except ValidationError:
+        raise ValueError("Enter a valid admin email and password.") from None
+    if len(fields.password) < 12:
+        raise ValueError("Use an admin password of at least 12 characters.")
+    password_hash = hash_password(fields.password)
+    with connect() as connection:
+        account = connection.execute(
+            """
+            INSERT INTO accounts (email, display_name, role, password_hash)
+            VALUES (%s, 'Администратор', 'admin', %s)
+            ON CONFLICT (email) DO NOTHING
+            RETURNING id
+            """,
+            (fields.email, password_hash),
+        ).fetchone()
+    if account is None:
+        raise ValueError("An account with that email already exists.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("migrate", "seed"))
-    command = parser.parse_args().command
+    parser.add_argument("command", choices=("migrate", "seed", "create-admin"))
+    parser.add_argument("email", nargs="?")
+    args = parser.parse_args()
+    if (args.command == "create-admin") != bool(args.email):
+        parser.error("Provide an email address only with create-admin.")
+
     try:
-        if command == "migrate":
+        if args.command == "migrate":
             print(f"Applied {migrate()} migration(s).")
-        else:
+        elif args.command == "seed":
             seed(getpass.getpass("Password for new fictional demo accounts: "))
             print("Fictional demo seed finished. Existing rows were preserved.")
+        else:
+            password = getpass.getpass("Admin password: ")
+            if password != getpass.getpass("Confirm admin password: "):
+                raise ValueError("Passwords do not match.")
+            create_admin(args.email, password)
+            print("Admin account created.")
     except ValueError as error:
         parser.exit(1, f"{error}\n")
     except psycopg.OperationalError:

@@ -20,6 +20,16 @@
     <div class="workspace-content">
       <header class="workspace-header">
         <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        {% if account.role in ("person", "specialist") %}
+          <nav class="dashboard-links" aria-label="Управление на профила">
+            <a href="{{ url_for('auth.account') }}">Профил</a>
+            <a href="{{ url_for('community.chat_list') }}">Съобщения</a>
+            {% if account.role == "person" %}
+              <a href="{{ url_for('slots.therapist_map') }}">Карта</a>
+              <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
+            {% endif %}
+          </nav>
+        {% endif %}
         <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="Излизане…">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="action action-secondary" type="submit">Изход</button>
@@ -28,8 +38,9 @@
       </header>
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>{{ account.display_name }}</h1>
-        <p>Симулация с измислени профили, часове и плащания.</p>
+        <h1>{% if account.role == "specialist" %}Табло на терапевта{% elif account.role == "person" %}Вашите часове{% else %}Табло на спонсора{% endif %}</h1>
+        <p>{{ account.display_name }}</p>
+        <p>Сумите са примерни. През платформата не се извършват плащания.</p>
       </div>
       {% if request.method == "GET" %}
         {% for message in get_flashed_messages(category_filter=["success"]) %}
@@ -74,7 +85,15 @@
                       <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
                     </div>
-                    <strong class="slot-state">{{ "Резервиран" if slot.booked else "Свободен" }}</strong>
+                    {% if slot.booking_id %}
+                      <div class="slot-booked">
+                        <strong class="slot-state">Резервиран</strong>
+                        <p>{{ slot.participant }}</p>
+                        <a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>
+                      </div>
+                    {% else %}
+                      <strong class="slot-state">Свободен</strong>
+                    {% endif %}
                   </li>
                 {% endfor %}
               </ul>
@@ -89,6 +108,10 @@
           <section class="workspace-section workspace-panel" aria-labelledby="available-heading">
             <h2 id="available-heading" tabindex="-1">Свободни часове</h2>
             <form class="form-stack slot-filters" method="get" action="{{ url_for('slots.dashboard', _anchor='available-heading') }}" aria-label="Филтри за свободните часове">
+              {% if filter_values.specialist %}
+                <input type="hidden" name="specialist" value="{{ filter_values.specialist }}">
+                <p>Часове за избрания терапевт.</p>
+              {% endif %}
               <div class="field-grid">
                 <div>
                   <label for="filter-day">Дата (UTC)</label>
@@ -152,7 +175,10 @@
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
                       {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
                     </div>
-                    <strong class="slot-state">Резервиран</strong>
+                    <div class="slot-booked">
+                      <strong class="slot-state">Резервиран</strong>
+                      {% if slot.booking_id %}<a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>{% endif %}
+                    </div>
                   </li>
                 {% endfor %}
               </ul>
@@ -171,7 +197,7 @@
               </li>
             {% endfor %}
           </ul>
-          <p><a href="{{ url_for('how_it_works') }}">Как работи демото</a></p>
+          <p><a href="{{ url_for('how_it_works') }}">Как работи Dead Air</a></p>
         </section>
 
       {% elif account.role == "sponsor" %}
@@ -187,9 +213,13 @@
                 <dt>Финансирани резервации</dt>
                 <dd>{{ fund.funded_count }}</dd>
               </div>
+              <div>
+                <dt>Използвани средства</dt>
+                <dd>{{ fund.funded_cents|euro }}</dd>
+              </div>
             </dl>
           {% else %}
-            <p class="empty-state">Няма наличен демо фонд за този профил.</p>
+            <p class="empty-state">Няма наличен фонд за този профил.</p>
           {% endif %}
         </section>
       {% endif %}

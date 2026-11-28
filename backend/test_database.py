@@ -36,6 +36,61 @@ class DatabaseTestCase(unittest.TestCase):
 
 
 class DatabaseTests(DatabaseTestCase):
+    def test_signup_requires_age_confirmation_and_creates_a_participant_who_can_sign_in(self):
+        client = app.test_client()
+        signup = client.get("/signup")
+        self.assertEqual(signup.status_code, 200)
+        self.assertIn("Навършил/а съм 18 години", signup.get_data(as_text=True))
+        password = secrets.token_hex(4)
+        email = f"new-{uuid4().hex}@dead-air.example"
+        fields = {
+            "csrf_token": form_token(signup),
+            "email": email.upper(),
+            "password": password,
+            "role": "sponsor",
+        }
+        unchecked = client.post("/signup", data={**fields, "password": ""})
+        self.assertEqual(unchecked.status_code, 400)
+        self.assertIn("Сайтът е само за хора на 18 и повече години.", unchecked.get_data(as_text=True))
+        self.assertEqual(client.post("/signup", data={**fields, "age_confirmed": "no"}).status_code, 400)
+        self.assertEqual(client.post("/signup", data={
+            **fields, "age_confirmed": "yes", "csrf_token": "",
+        }).status_code, 400)
+        with db.connect() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT id FROM accounts WHERE email = %s", (email,),
+            ).fetchone())
+        fields["age_confirmed"] = "yes"
+        too_short = client.post("/signup", data={**fields, "password": password[:-1]})
+        self.assertEqual(too_short.status_code, 400)
+        self.assertIn("Паролата трябва да е поне 8 знака.", too_short.get_data(as_text=True))
+        registered = client.post("/signup", data=fields)
+        self.assertEqual((registered.status_code, registered.location), (303, "/login"))
+        self.assertEqual(client.post("/signup", data={**fields, "password": "another-fake-password"}).status_code, 409)
+        with db.connect() as connection:
+            role, stored = connection.execute(
+                "SELECT role, password_hash FROM accounts WHERE email = %s", (email,),
+            ).fetchone()
+        self.assertEqual(role, "person")
+        self.assertNotEqual(stored, password)
+        self.assertTrue(db.verify_password(password, stored))
+        login = client.get("/login")
+        self.assertNotIn("specialist@dead-air.example", login.get_data(as_text=True))
+        self.assertEqual(client.post("/login", data={
+            "email": email, "password": password, "csrf_token": form_token(login),
+        }).location, "/slots")
+        self.assertIn("Вашите резервации", client.get("/slots").get_data(as_text=True))
+
+        longer_password = secrets.token_urlsafe(100)
+        self.assertGreater(len(longer_password), 128)
+        long_signup = app.test_client()
+        self.assertEqual(long_signup.post("/signup", data={
+            **fields,
+            "csrf_token": form_token(long_signup.get("/signup")),
+            "email": f"long-{uuid4().hex}@dead-air.example",
+            "password": longer_password,
+        }).status_code, 303)
+
     def test_rejects_a_url_for_the_wrong_database(self):
         dsn = make_conninfo(os.environ["DATABASE_URL"], dbname="postgres")
         with (

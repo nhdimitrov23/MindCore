@@ -1,0 +1,80 @@
+import secrets
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from backend import auth
+from backend.main import app
+from backend.test_m2 import form_token
+
+
+class AccountTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_specialist_signup_creates_a_pending_account(self):
+        with patch("backend.auth.db.connect") as connect:
+            connection = connect.return_value.__enter__.return_value
+            connection.execute.return_value.fetchone.return_value = (1,)
+            response = self.client.post("/signup", data={
+                "csrf_token": form_token(self.client.get("/signup")),
+                "email": "therapist@dead-air.example",
+                "password": "fictional-demo-password",
+                "age_confirmed": "yes",
+                "role": "specialist",
+            })
+        self.assertEqual((response.status_code, response.location), (303, "/login"))
+        parameters = connection.execute.call_args.args[1]
+        self.assertEqual(parameters[::2], ("therapist@dead-air.example", "specialist", "pending"))
+
+    def test_pending_specialist_cannot_publish(self):
+        with patch("backend.auth.current_account", return_value=SimpleNamespace(
+            id=2, display_name="Демо терапевт", role="specialist", status="pending"
+        )):
+            self.assertEqual(self.client.post("/slots").status_code, 403)
+
+    def test_specialist_profile_requires_a_coordinate_pair(self):
+        with patch("backend.auth.current_account", return_value=SimpleNamespace(
+            id=2, display_name="Демо терапевт", role="specialist", status="pending"
+        )):
+            response = self.client.post("/account", data={
+                "csrf_token": form_token(self.client.get("/login")),
+                "display_name": "Демо терапевт",
+                "city": "Демо град",
+                "office_address": "Демо адрес",
+                "qualification": "Демо квалификация",
+                "latitude": "0",
+            })
+        self.assertEqual(response.status_code, 400)
+
+    def test_participant_profile_ignores_forged_role_and_specialist_fields(self):
+        with (
+            patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
+            patch("backend.auth.db.connect") as connect,
+        ):
+            connection = connect.return_value.__enter__.return_value
+            connection.execute.return_value.fetchone.return_value = (3,)
+            response = self.client.post("/account", data={
+                "csrf_token": form_token(self.client.get("/login")),
+                "display_name": "Демо име",
+                "city": "Демо град",
+                "account_id": "200",
+                "role": "admin",
+                "office_address": "Демо адрес",
+            })
+        self.assertEqual((response.status_code, response.location), (303, "/account"))
+        update, upsert = connection.execute.call_args_list
+        self.assertEqual(update.args[1], ("Демо име", 3, "person"))
+        self.assertEqual(upsert.args[1], (3, "Демо град", "", None, None, ""))
+
+    def test_login_preserves_slot_filters_on_the_local_dashboard(self):
+        with patch("backend.auth.open_session", return_value=secrets.token_urlsafe(32)):
+            url = "/login?day=2030-02-12&kind=sponsored&specialist=2"
+            response = self.client.post(url, data={
+                "csrf_token": form_token(self.client.get(url)),
+                "email": "person@dead-air.example",
+                "password": "fictional-demo-password",
+            })
+        self.assertEqual((response.status_code, response.location), (
+            303, "/slots?day=2030-02-12&kind=sponsored&specialist=2",
+        ))

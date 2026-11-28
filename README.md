@@ -1,6 +1,6 @@
 # Dead Air
 
-Dead Air is a Bulgarian demo for scheduling and funding fictional specialist appointments. Flask serves the pages and JSON from the host computer. Docker Compose runs one service, PostgreSQL.
+Dead Air is a Bulgarian web app for finding and reserving available specialist appointments. Funding amounts are illustrative. Flask serves the pages and JSON from the host computer. Docker Compose runs one service, PostgreSQL.
 
 | Component | Address or name |
 | --- | --- |
@@ -270,6 +270,16 @@ At the prompt, enter a demo sign-in password of at least 12 characters. The term
 
 Use the seed password on the Flask sign-in page. The two passwords in `.env` are for PostgreSQL. If the demo accounts already exist, the seed preserves their passwords and the fund balance, so use the original demo sign-in password.
 
+### Create the first administrator
+
+After migrating, run this once with a dedicated administrator email:
+
+```text
+python -m backend.db create-admin admin@example.com
+```
+
+The command prompts for a password of at least 12 characters. Sign in through the normal form to open the admin dashboard. Keep real user details out of rehearsals.
+
 ### Start Flask
 
 Start the app in that terminal:
@@ -278,6 +288,12 @@ Start the app in that terminal:
 python -m flask --app backend.main run --host 127.0.0.1 --port 8000
 ```
 
+The homepage links to sign-in, registration, session types, the therapist map, and volunteering. Adults can register as participants or therapists. Participants edit their profile from their dashboard. Therapists complete their profile and wait for administrator approval before publishing. Existing sample accounts can still sign in.
+
+Approved therapists who share a public office address appear in the directory. Adding coordinates places a pin on the interactive map. The interactive map loads on request and uses Leaflet and OpenStreetMap. The address list works without the map tiles. [Leaflet installation](https://leafletjs.com/download) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
+
+Administrators can review therapist and volunteer applications, see upcoming bookings, create sponsor accounts and adjust their simulated budgets. Removing an account revokes access and keeps any linked history. Participants and therapists can open a private scheduling conversation from a shared booking.
+
 Open [Dead Air](http://127.0.0.1:8000/) and check [the health endpoint](http://127.0.0.1:8000/health) for `{"status":"ok"}`. Sign in with a seeded profile to confirm that Flask can also reach PostgreSQL. Press **Ctrl+C** to stop Flask. On future runs, start Docker and `db`, activate the virtual environment, export the URL, and start Flask again.
 
 ## 6. Verify the app and rehearse the demo
@@ -285,7 +301,7 @@ Open [Dead Air](http://127.0.0.1:8000/) and check [the health endpoint](http://1
 Run the full test suite from the activated environment with PostgreSQL running and `DATABASE_URL` exported. The database tests create and clean up disposable schemas.
 
 ```text
-python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
+python -m unittest discover -s backend -v
 ```
 
 ### Try a sponsored booking

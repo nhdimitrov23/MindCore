@@ -2,6 +2,18 @@
 
 M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose on Linux and Docker Desktop on macOS and Windows. It documents restoring a private `.env`, adds fictional settings to the environment template, and explains how to check the PostgreSQL login, apply migrations, seed, and start Flask on a receiving computer.
 
+## Homepage and registration
+
+- The Bulgarian homepage has a hero with sign-in and sign-up links, an About section, and a booking walkthrough. The existing sample accounts still work, and the README lists their email addresses for rehearsal.
+- Registration accepts email and a password of at least eight characters with a required 18+ self-declaration. An unchecked declaration shows the adults-only message first. It creates participant accounts only. Age is self-declared, email ownership is unverified, and payments are simulated.
+- Apply the third migration to update the display names of existing sample accounts. All 25 tests passed on macOS with PostgreSQL 18.7, including registration, sign-in, and sponsor funding.
+
+## Accounts, administration, and coordination
+
+- The updated site adds participant and therapist registration, profile editing, therapist approval, sponsor account creation and budget controls, an application queue, public therapist locations, a session comparison page, and private booking messages. The account and funding upgrade was tested against a schema with an existing sponsored booking and preserved its ledger entries and balance. The full suite passed 43 tests on macOS.
+- Run the database migrations before starting the updated app. To create a separate admin login, run `python -m backend.db create-admin <email>` in your terminal and choose the password at the prompts.
+- Approve a fictional therapist with a public office and coordinates to rehearse the map. The address list is available without external tiles. Rehearse one volunteer application, one sponsor adjustment and a booking conversation with fictional details.
+
 ## Works and verified
 
 - All 24 tests passed with PostgreSQL 18.7. They cover missing and mismatched CSRF tokens, session expiry and replacement, role checks, UTC filtering, competing reservations and debits, and rollback after a failed ledger insert.
@@ -29,11 +41,11 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 - Use Git, Python 3.14, and Docker Compose 2.23.1 or newer. On Linux use Docker Engine and the Compose CLI. On macOS and Windows use Docker Desktop. Arch verification used Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. See the [README](../README.md).
 - The environment variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Export `DATABASE_URL` in the terminal that runs Flask. Set a local demo sign-in password when seeding new fictional accounts.
-- With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
+- With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest discover -s backend -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. M6 is synced at `7fdee3b3f29d89abde9e77bc57cfdd4ef6e17a4a` (`Verify and prepare the demo`). This documentation and template update is local pending publication. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The cross-platform handoff was published at `ad07663e0fcf92c1e6a16a0c5b93311ac5b5dee1`. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status

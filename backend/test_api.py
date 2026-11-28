@@ -7,15 +7,20 @@ class AppTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
 
-    def test_homepage_renders_the_bulgarian_status_page(self):
+    def test_homepage_explains_dead_air_and_links_to_both_account_actions(self):
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "text/html")
         page = response.get_data(as_text=True)
         self.assertIn('lang="bg"', page)
-        self.assertIn("<h1>Dead Air</h1>", page)
-        self.assertIn("Приложението работи.", page)
+        self.assertIn("Психологическа подкрепа", page)
+        self.assertIn('id="about"', page)
+        self.assertIn('id="how-it-works"', page)
+        self.assertEqual(page.count("<section "), 3)
+        self.assertIn('href="/signup"', page)
+        self.assertIn('href="/login"', page)
+        self.assertNotIn("демо", page.lower())
 
     def test_flask_serves_the_homepage_stylesheet(self):
         stylesheet = "/static/site.css"
@@ -30,9 +35,16 @@ class AppTests(unittest.TestCase):
         response = self.client.get("/how-it-works")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
-        self.assertIn("Как работи демото", page)
+        self.assertIn("Как работи Dead Air", page)
         self.assertIn("UTC", page)
         self.assertIn('href="/slots"', page)
+
+    def test_public_session_comparison_links_to_standard_and_reduced_bookings(self):
+        response = self.client.get("/sessions")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        self.assertIn('href="/slots?kind=standard"', page)
+        self.assertIn('href="/slots?kind=reduced"', page)
 
     def test_health_returns_json(self):
         response = self.client.get("/health")

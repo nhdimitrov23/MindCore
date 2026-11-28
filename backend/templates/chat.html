@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Поверителен чат · Dead Air{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('community.chat_list') }}">Всички разговори</a>
+      </header>
+      <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="chat-heading">
+        <h1 id="chat-heading">Поверителен чат</h1>
+        <p><strong>{{ thread.counterpart }}</strong> · {{ thread.starts_at|slot_time }}</p>
+        <p id="chat-purpose">Уточнявайте час, място и начин на провеждане. Споделяйте само информацията, необходима за резервацията.</p>
+      </section>
+      <section class="workspace-section workspace-panel" aria-labelledby="messages-heading">
+        <h2 id="messages-heading">Съобщения</h2>
+        {% if messages %}
+          <ol class="chat-history">
+            {% for message in messages %}
+              <li class="chat-message" id="message-{{ message.id }}">
+                <div class="chat-message-meta">
+                  <strong>{{ "Вие" if message.sender_id == account.id else message.sender }}</strong>
+                  <time datetime="{{ message.created_at.isoformat() }}">{{ message.created_at|slot_time }}</time>
+                </div>
+                <p class="chat-message-body">{{ message.body }}</p>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty-state">Все още няма съобщения за тази резервация.</p>
+        {% endif %}
+        {% if error %}<p class="form-error" id="message-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack chat-form" method="post" data-pending-message="Изпращане…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="message-body">Съобщение</label>
+          <textarea id="message-body" name="body" rows="4" maxlength="2000" aria-describedby="chat-purpose{% if error %} message-error{% endif %}"{% if error %} aria-invalid="true"{% endif %} required>{{ body }}</textarea>
+          <button class="action action-primary" type="submit">Изпратете</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </section>
+    </div>
+  </main>
+{% endblock %}

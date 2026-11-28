@@ -8,33 +8,27 @@
     <div class="workspace-content">
       <header class="workspace-header">
         <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('auth.signup') }}">Регистрация</a>
       </header>
-      <div class="login-layout">
-        <section id="main-content" tabindex="-1" aria-labelledby="login-heading">
-          <h1 id="login-heading">Вход</h1>
-          <p>Симулация с измислени профили.</p>
-          {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-          <form class="form-stack" method="post" data-pending-message="Влизане…">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <label for="email">Имейл</label>
-            <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
-            <label for="password">Парола</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" required>
-            <button class="action action-primary" type="submit">Вход</button>
-            <span class="form-status" role="status"></span>
-          </form>
-        </section>
-        <aside class="demo-accounts" aria-labelledby="demo-accounts-heading">
-          <h2 id="demo-accounts-heading">Демо профили</h2>
-          <dl>
-            {% for address, display_name, role in demo_accounts %}
-              <dt>{{ display_name }}</dt>
-              <dd>{{ address }}</dd>
-            {% endfor %}
-          </dl>
-          <p>Ползвайте паролата, избрана при създаването на демо данните.</p>
-        </aside>
-      </div>
+      <section id="main-content" tabindex="-1" aria-labelledby="login-heading">
+        <h1 id="login-heading">Вход</h1>
+        <p>Влезте с имейла и паролата си.</p>
+        {% if request.method == "GET" %}
+          {% for message in get_flashed_messages(category_filter=["signup_success"]) %}
+            <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
+          {% endfor %}
+        {% endif %}
+        {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+        <form class="form-stack" method="post" data-pending-message="Влизане…">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="email">Имейл</label>
+          <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}" required>
+          <label for="password">Парола</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="action action-primary" type="submit">Вход</button>
+          <span class="form-status" role="status"></span>
+        </form>
+      </section>
     </div>
   </main>
 {% endblock %}

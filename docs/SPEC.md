@@ -18,16 +18,20 @@
 All four types use the same reservation workflow. Standard and reduced amounts go fully to the specialist. Only sponsored reservations debit the shared fund or increase the funded-booking count. All amounts and money movements are simulated. Use equal-duration slots when comparing Standard and Reduced in the demo.
 
 - **Must have.** Seeded login for person, specialist, and sponsor, published availability, booking confirmation, sponsor totals, and Bulgarian interface copy. Handle loading, empty, and error states. Support keyboard access, visible focus, contrast, and reduced motion.
-- **Browsing.** Participants can filter available slots by UTC start date and one of the four booking types. The help page explains sign-in, booking, and what the simulated fund covers.
+- **Homepage and registration.** The Bulgarian homepage explains Dead Air and links to sign-in and registration. Registration requires an email, a password of at least eight characters, and an 18+ declaration. It offers participant and therapist accounts. Therapist accounts require approval before publishing. Age and email verification are outside this release.
+- **Profiles and roles.** Participants and therapists can edit their profile. A public directory lists approved therapists with a public office address and maps those with coordinates. Sponsor dashboards show the sponsor's own balance and aggregate activity.
+- **Administration.** Create the first administrator locally. Admins can manage therapist and volunteer applications, see upcoming appointment metadata, create sponsors, adjust and audit their simulated balances, and remove accounts. Deactivation preserves linked history.
+- **Coordination.** Participants and therapists can exchange scheduling messages on a shared booking. Psychology students can apply to volunteer and view their own application status.
+- **Browsing.** Participants can filter available slots by UTC start date, therapist, and one of the four booking types. Standard and reduced rates have a dedicated comparison page. The help page explains sign-in, booking, and what the simulated fund covers.
 - **Should have.** A repeatable demo reset and an appointment format filter if format is added to the slot data.
-- **Later.** Public signup, live payments, real specialist verification, anonymous requests, trainees, recurring subsidies, and validation of the funding model. Therapy delivery, diagnosis, chatbots, and emergency triage are outside the platform scope.
+- **Later.** Public launch, live payments, real specialist verification, anonymous requests, delivery of therapy by trainees, recurring subsidies, and validation of the funding model. Therapy delivery, diagnosis, chatbots, and emergency triage are outside the platform scope.
 
 ## Architecture and security
 
 - One Flask application serves Jinja pages, plain CSS, and JSON routes. Use Pydantic for request validation and PostgreSQL in Docker for persistence. The next development computer and the local jury demo run Arch Linux. The README also documents Windows CMD setup.
-- Hash account passwords, use server-side sessions, and check roles and ownership at the API. Seed fictional accounts. Keep credentials outside the repo and list variable names only in the environment template.
-- Use a unique reservation constraint and one PostgreSQL transaction for the reservation and, when sponsored, the fund debit and ledger entry. Reject insufficient funds and overlapping attempts against the same slot.
-- Return sponsor totals only. Leave personal descriptions, patient histories, and real records out of the demo data and inputs.
+- Hash account passwords, use server-side sessions, and check roles and ownership at the API. Retain fictional accounts for rehearsals. Keep credentials outside the repo and list variable names only in the environment template.
+- Use a unique reservation constraint and one PostgreSQL transaction for the reservation and, when sponsored, the debits and ledger entries across active sponsor funds. Reject insufficient funds and overlapping attempts against the same slot.
+- Return sponsor totals only. Chat is limited to members of the same booking and intended for coordination. Use fictional accounts, offices, applications, and conversations for rehearsal.
 - Audit Python dependencies before the final submission. Keep `/health` working across milestones.
 
 ## Milestones

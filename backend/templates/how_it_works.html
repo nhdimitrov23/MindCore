@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Как работи демото · Dead Air{% endblock %}
+{% block title %}Как работи Dead Air{% endblock %}
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
@@ -7,17 +7,17 @@
         <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
       </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>Как работи демото</h1>
-        <p>Симулация с измислени профили, часове и плащания.</p>
+        <h1>Как работи Dead Air</h1>
+        <p>Намерете час, проверете условията и резервирайте.</p>
       </div>
       <section class="workspace-section workspace-panel" aria-labelledby="find-heading">
         <h2 id="find-heading">Намиране на час</h2>
-        <p>Демо специалистът публикува свободни часове. Влезте като участник, за да ги видите и филтрирате по дата и вид. Датите и часовете са в UTC.</p>
+        <p>Специалистите публикуват свободни часове. Влезте като участник, за да ги видите и филтрирате по дата и вид. Датите и часовете са в UTC.</p>
         <p>Проверете предложената цена, преди да резервирате. След потвърждение часът се показва във „Вашите резервации“.</p>
       </section>
       <section class="workspace-section workspace-panel" aria-labelledby="funding-heading">
         <h2 id="funding-heading">Какво покрива фондът</h2>
-        <p>При финансиран час демо фондът покрива плащането към специалиста. Таксата за платформата се показва отделно. Спонсорът вижда общата наличност и броя финансирани резервации.</p>
+        <p>При финансиран час фондът покрива сумата за специалиста. Таксата за платформата се показва отделно. Посочените суми са примерни и плащания през Dead Air не се извършват.</p>
       </section>
       <p><a class="action action-primary" href="{{ url_for('slots.dashboard') }}">Към часовете</a></p>
     </div>

@@ -1,15 +1,54 @@
 {% extends "base.html" %}
 {% block body %}
-  <main id="main-content" class="home" data-register="loud" tabindex="-1">
-    <div class="content">
-      <h1>Dead Air</h1>
-      <p class="home-intro">Свободни часове, резервации и спонсорство в едно демо.</p>
-      <a class="action home-action" href="{{ url_for('auth.login') }}">Вход за демото</a>
-      <p><a href="{{ url_for('how_it_works') }}">Как работи демото</a></p>
-      <section class="system-status" aria-labelledby="status-heading" data-register="calm">
-        <h2 id="status-heading">Състояние на системата</h2>
-        <p role="status">Приложението работи.</p>
+  <div class="home" data-register="loud">
+    <header class="home-header home-content">
+      <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+      <nav class="home-nav" aria-label="Основна навигация">
+        <a href="#about">За нас</a>
+        <a href="#how-it-works">Как работи</a>
+        <a href="{{ url_for('slots.therapist_map') }}">Карта на терапевтите</a>
+        <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
+        <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>
+      </nav>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <section class="home-hero home-content" aria-labelledby="hero-title">
+        <h1 id="hero-title">Психологическа подкрепа започва с един час.</h1>
+        <p class="home-intro">Намерете свободен час със специалист, сравнете възможностите и резервирайте, когато сте готови.</p>
+        <div class="home-actions">
+          <a class="action home-action" href="{{ url_for('auth.signup') }}">Регистрация</a>
+          <a class="action home-action-secondary" href="{{ url_for('auth.login') }}">Вход</a>
+        </div>
       </section>
-    </div>
-  </main>
+      <section class="home-about" id="about" aria-labelledby="about-title" data-register="calm">
+        <div class="home-content">
+          <h2 id="about-title">За нас</h2>
+          <div>
+            <p>Dead Air е проект на екип от LiberHack. Създадохме го, за да улесним намирането и резервирането на час за психологическа подкрепа.</p>
+            <p>Събираме свободните часове и условията за резервация на едно място, за да можете да изберете час според графика и бюджета си.</p>
+          </div>
+        </div>
+      </section>
+      <section class="home-steps" id="how-it-works" aria-labelledby="how-title">
+        <div class="home-content">
+          <h2 id="how-title">Как работи</h2>
+          <ol class="home-steps-list" role="list">
+            <li>
+              <h3>Намерете час</h3>
+              <p>Разгледайте свободните часове на специалистите и ги филтрирайте по дата и вид.</p>
+            </li>
+            <li>
+              <h3>Проверете условията</h3>
+              <p>Вижте предложената цена и какво покрива фондът при финансиран час.</p>
+            </li>
+            <li>
+              <h3>Резервирайте</h3>
+              <p>След потвърждение ще намерите часа във „Вашите резервации“.</p>
+            </li>
+          </ol>
+          <a class="home-details-link" href="{{ url_for('how_it_works') }}">Повече за часовете и финансирането</a>
+        </div>
+      </section>
+    </main>
+  </div>
 {% endblock %}

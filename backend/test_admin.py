@@ -1,0 +1,245 @@
+import secrets
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
+
+from backend import auth, db
+from backend.main import app
+from backend.test_database import DatabaseTestCase
+from backend.test_m2 import form_token
+
+
+class AdminAccessTests(unittest.TestCase):
+    def test_admin_pages_and_writes_require_admin_and_csrf(self):
+        client = app.test_client()
+        writes = (
+            "/admin/sponsors",
+            "/admin/sponsors/1/budget",
+            "/admin/specialists/1/review",
+            "/admin/volunteers/1/review",
+            "/admin/accounts/1/remove",
+        )
+        self.assertEqual(client.get("/admin").status_code, 401)
+        for path in writes:
+            self.assertEqual(client.post(path).status_code, 401)
+
+        with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", "person")):
+            self.assertEqual(client.get("/admin").status_code, 403)
+            for path in writes:
+                self.assertEqual(client.post(path).status_code, 403)
+
+        with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", "admin")):
+            for path in writes:
+                self.assertEqual(client.post(path).status_code, 400)
+
+
+class AdminDatabaseTests(DatabaseTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        db.create_admin("ADMIN@dead-air.example", cls.demo_password)
+        with db.connect() as connection:
+            cls.admin_id = connection.execute(
+                "SELECT id FROM accounts WHERE email = %s AND role = 'admin'", ("admin@dead-air.example",)
+            ).fetchone()[0]
+
+    def login(self, email, password=None):
+        client = app.test_client()
+        response = client.post(
+            "/login",
+            data={
+                "csrf_token": form_token(client.get("/login")),
+                "email": email,
+                "password": password or self.demo_password,
+            },
+        )
+        self.assertEqual(response.status_code, 303)
+        return client
+
+    def admin_post(self, client, path, **fields):
+        return client.post(path, data={"csrf_token": form_token(client.get("/admin")), **fields})
+
+    def test_sponsor_creation_and_budget_delta_are_audited_and_cannot_overdraw(self):
+        client = self.login("admin@dead-air.example")
+        password = secrets.token_urlsafe(18)
+        email = "new-sponsor@dead-air.example"
+        fields = {"email": email, "display_name": "Демо партньор", "password": password, "amount": "12,50"}
+        self.assertEqual(self.admin_post(client, "/admin/sponsors", **fields, role="admin").status_code, 303)
+        self.assertEqual(self.admin_post(client, "/admin/sponsors", **fields).status_code, 409)
+        with db.connect() as connection:
+            sponsor_id, role, password_hash = connection.execute(
+                "SELECT id, role, password_hash FROM accounts WHERE email = %s", (email,)
+            ).fetchone()
+        self.assertEqual(role, "sponsor")
+        self.assertNotEqual(password_hash, password)
+        self.assertTrue(db.verify_password(password, password_hash))
+
+        budget_path = f"/admin/sponsors/{sponsor_id}/budget"
+        self.assertEqual(self.admin_post(
+            client, budget_path, direction="subtract", amount="12,51", reason="Примерна корекция"
+        ).status_code, 409)
+        self.assertEqual(self.admin_post(
+            client, budget_path, direction="add", amount="0.001", reason="Примерна корекция"
+        ).status_code, 400)
+        self.assertEqual(self.admin_post(
+            client, budget_path, direction="subtract", amount="2,35", reason="Примерна корекция"
+        ).status_code, 303)
+        with db.connect() as connection:
+            balance = connection.execute(
+                "SELECT balance_cents FROM sponsor_funds WHERE sponsor_id = %s", (sponsor_id,)
+            ).fetchone()
+            adjustments = connection.execute(
+                """
+                SELECT a.admin_id, a.delta_cents, a.balance_after_cents, a.reason
+                FROM sponsor_budget_adjustments AS a
+                JOIN sponsor_funds AS f ON f.id = a.fund_id
+                WHERE f.sponsor_id = %s
+                ORDER BY a.id
+                """,
+                (sponsor_id,),
+            ).fetchall()
+        self.assertEqual(balance, (1015,))
+        self.assertEqual([(actor, delta, after) for actor, delta, after, _ in adjustments], [
+            (self.admin_id, 1250, 1250), (self.admin_id, -235, 1015),
+        ])
+        self.assertEqual(adjustments[-1][3], "Примерна корекция")
+        self.assertIn("10,15 €", self.login(email, password).get("/slots").get_data(as_text=True))
+
+    def test_confirmed_account_removal_revokes_access_and_protects_admin(self):
+        email = "remove-person@dead-air.example"
+        with db.connect() as connection:
+            person_id = connection.execute(
+                """
+                INSERT INTO accounts (email, display_name, role, password_hash)
+                VALUES (%s, 'Демо за премахване', 'person', %s)
+                RETURNING id
+                """,
+                (email, db.hash_password(self.demo_password)),
+            ).fetchone()[0]
+        person = self.login(email)
+        client = self.login("admin@dead-air.example")
+        remove = f"/admin/accounts/{person_id}/remove"
+        self.assertEqual(self.admin_post(client, remove).status_code, 400)
+        self.assertEqual(self.admin_post(
+            client, f"/admin/accounts/{self.admin_id}/remove", confirmed="yes"
+        ).status_code, 403)
+        self.assertEqual(self.admin_post(client, remove, confirmed="yes").status_code, 303)
+        self.assertEqual(person.get("/slots").location, "/login")
+        with db.connect() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT id FROM accounts WHERE id = %s", (person_id,)
+            ).fetchone())
+
+    def test_removing_a_sponsor_preserves_the_fund_and_revokes_an_existing_session(self):
+        sponsor = self.login("sponsor@dead-air.example")
+        client = self.login("admin@dead-air.example")
+        with db.connect() as connection:
+            sponsor_id, balance = connection.execute(
+                """
+                SELECT a.id, f.balance_cents FROM accounts AS a
+                JOIN sponsor_funds AS f ON f.sponsor_id = a.id
+                WHERE a.email = 'sponsor@dead-air.example'
+                """
+            ).fetchone()
+        self.assertEqual(self.admin_post(
+            client, f"/admin/accounts/{sponsor_id}/remove", confirmed="yes"
+        ).status_code, 303)
+        self.assertEqual(self.admin_post(
+            client, f"/admin/accounts/{sponsor_id}/remove", confirmed="yes"
+        ).status_code, 409)
+        self.assertEqual(sponsor.get("/slots").location, "/login")
+        with db.connect() as connection:
+            account = connection.execute(
+                """
+                SELECT a.status, f.balance_cents FROM accounts AS a
+                JOIN sponsor_funds AS f ON f.sponsor_id = a.id WHERE a.id = %s
+                """,
+                (sponsor_id,),
+            ).fetchone()
+            remaining_sessions = connection.execute(
+                "SELECT count(*) FROM web_sessions WHERE account_id = %s", (sponsor_id,)
+            ).fetchone()[0]
+        self.assertEqual(account, ("disabled", balance))
+        self.assertEqual(remaining_sessions, 0)
+
+    def test_review_requires_a_complete_specialist_profile_and_preserves_volunteer_role(self):
+        with db.connect() as connection:
+            specialist_id = connection.execute(
+                """
+                INSERT INTO accounts (email, display_name, role, status, password_hash)
+                VALUES ('pending@dead-air.example', 'Демо кандидат', 'specialist', 'pending', %s)
+                RETURNING id
+                """,
+                (db.hash_password(self.demo_password),),
+            ).fetchone()[0]
+            application_id = connection.execute(
+                """
+                INSERT INTO volunteer_applications (account_id, university, study_year)
+                SELECT id, 'Демо университет', 3 FROM accounts WHERE email = 'person@dead-air.example'
+                RETURNING id
+                """
+            ).fetchone()[0]
+        client = self.login("admin@dead-air.example")
+        specialist_review = f"/admin/specialists/{specialist_id}/review"
+        volunteer_review = f"/admin/volunteers/{application_id}/review"
+        self.assertEqual(self.admin_post(client, specialist_review, decision="approve").status_code, 409)
+        with db.connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO account_profiles (account_id, city, office_address, qualification)
+                VALUES (%s, 'Демо град', 'Демо адрес', 'Демо квалификация')
+                """,
+                (specialist_id,),
+            )
+        page = client.get("/admin").get_data(as_text=True)
+        self.assertIn("Демо квалификация", page)
+        self.assertIn("Демо университет", page)
+        self.assertEqual(self.admin_post(client, specialist_review, decision="approve").status_code, 303)
+        self.assertEqual(self.admin_post(client, specialist_review, decision="reject").status_code, 409)
+        self.assertEqual(self.admin_post(client, volunteer_review, decision="approve").status_code, 303)
+        with db.connect() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT status FROM accounts WHERE id = %s", (specialist_id,)
+            ).fetchone(), ("active",))
+            self.assertEqual(connection.execute(
+                """
+                SELECT a.role, a.status, v.status
+                FROM volunteer_applications AS v JOIN accounts AS a ON a.id = v.account_id
+                WHERE v.id = %s
+                """,
+                (application_id,),
+            ).fetchone(), ("person", "active", "approved"))
+
+    def test_concurrent_budget_deductions_cannot_overdraw(self):
+        clients = [self.login("admin@dead-air.example") for _ in range(2)]
+        response = self.admin_post(
+            clients[0], "/admin/sponsors",
+            email="concurrent-sponsor@dead-air.example", display_name="Демо фонд",
+            password=secrets.token_urlsafe(18), amount="10",
+        )
+        self.assertEqual(response.status_code, 303)
+        with db.connect() as connection:
+            sponsor_id = connection.execute(
+                "SELECT id FROM accounts WHERE email = 'concurrent-sponsor@dead-air.example'"
+            ).fetchone()[0]
+        tokens = [form_token(client.get("/admin")) for client in clients]
+        start = Barrier(2)
+
+        def deduct(index):
+            start.wait(timeout=5)
+            return clients[index].post(
+                f"/admin/sponsors/{sponsor_id}/budget",
+                data={
+                    "csrf_token": tokens[index], "amount": "7",
+                    "direction": "subtract", "reason": "Демо корекция",
+                },
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            self.assertEqual(sorted(workers.map(deduct, range(2))), [303, 409])
+
+        with db.connect() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT balance_cents FROM sponsor_funds WHERE sponsor_id = %s", (sponsor_id,)
+            ).fetchone(), (300,))
