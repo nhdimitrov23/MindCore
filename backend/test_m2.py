@@ -49,7 +49,10 @@ class MilestoneTwoTests(unittest.TestCase):
         self.assertEqual(self.client.get("/slots").location, "/login")
         self.assertEqual(self.client.post("/slots").status_code, 401)
         self.assertEqual(self.client.post("/slots/1/reserve").status_code, 401)
-        with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо спонсор", "sponsor")):
+        with (
+            patch("backend.auth.current_account", return_value=auth.Account(1, "Демо спонсор", "sponsor")),
+            patch("backend.slots.get_sponsor_totals", return_value=None),
+        ):
             self.assertEqual(self.client.post("/slots").status_code, 403)
             self.assertEqual(self.client.post("/slots/1/reserve").status_code, 403)
             self.assertIn("Спонсорство", self.client.get("/slots").get_data(as_text=True))
@@ -61,7 +64,7 @@ class MilestoneTwoTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(2, "Демо специалист", "specialist")),
             patch("backend.slots.get_specialist_slots", return_value=[]),
-            patch("backend.slots.create_standard_slot", side_effect=[1, None]) as publish,
+            patch("backend.slots.create_slot", side_effect=[1, None]) as publish,
         ):
             token = form_token(self.client.get("/slots"))
             data = {"csrf_token": token, "starts_at": start, "ends_at": start}
@@ -76,10 +79,10 @@ class MilestoneTwoTests(unittest.TestCase):
         with (
             patch("backend.auth.current_account", return_value=auth.Account(3, "Демо участник", "person")),
             patch("backend.slots.get_person_slots", return_value=([], [])),
-            patch("backend.slots.reserve_standard_slot", side_effect=[4, None]) as reserve,
+            patch("backend.slots.reserve_slot", side_effect=[4, None]) as reserve,
         ):
             dashboard = self.client.get("/slots")
-            self.assertIn("В момента няма свободни стандартни часове.", dashboard.get_data(as_text=True))
+            self.assertIn("В момента няма свободни часове.", dashboard.get_data(as_text=True))
             token = form_token(dashboard)
             data = {"csrf_token": token, "person_id": "999"}
             self.assertEqual(self.client.post("/slots/1/reserve", data=data).status_code, 303)

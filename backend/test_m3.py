@@ -1,0 +1,177 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+
+from backend import db
+from backend.main import app
+from backend.test_database import DatabaseTestCase
+from backend.test_m2 import form_token
+
+
+class MilestoneThreeTests(DatabaseTestCase):
+    def setUp(self):
+        with db.connect() as connection:
+            connection.execute("DELETE FROM funding_entries")
+            connection.execute("DELETE FROM bookings")
+            connection.execute("DELETE FROM slots")
+            connection.execute("UPDATE sponsor_funds SET balance_cents = %s", (db.DEMO_FUND_CENTS,))
+        self.start = (datetime.now(UTC) + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
+
+    def login(self, role):
+        client = app.test_client()
+        response = client.post(
+            "/login",
+            data={
+                "email": f"{role}@dead-air.example",
+                "password": self.demo_password,
+                "csrf_token": form_token(client.get("/login")),
+            },
+        )
+        self.assertEqual(response.status_code, 303)
+        return client
+
+    def publish(self, client, kind, offset=0):
+        start = self.start + timedelta(hours=2 * offset)
+        response = client.post(
+            "/slots",
+            data={
+                "csrf_token": form_token(client.get("/slots")),
+                "kind": kind,
+                "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+                "ends_at": (start + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+        self.assertEqual(response.status_code, 303)
+        with db.connect() as connection:
+            return connection.execute("SELECT id FROM slots WHERE starts_at = %s", (start,)).fetchone()[0]
+
+    def reserve(self, client, slot_id):
+        return client.post(
+            f"/slots/{slot_id}/reserve",
+            data={"csrf_token": form_token(client.get("/slots")), "person_charge_cents": 0},
+        )
+
+    def race(self, first_id, second_id):
+        participants = [self.login("person"), self.login("person")]
+        tokens = [form_token(client.get("/slots")) for client in participants]
+        start = Barrier(2)
+
+        def submit(index, slot_id):
+            start.wait(timeout=5)
+            return participants[index].post(f"/slots/{slot_id}/reserve", data={"csrf_token": tokens[index]})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(submit, 0, first_id), pool.submit(submit, 1, second_id)]
+            return [attempt.result(timeout=10) for attempt in attempts]
+
+    def totals(self):
+        with db.connect() as connection:
+            return connection.execute(
+                """
+                SELECT
+                    (SELECT balance_cents FROM sponsor_funds),
+                    (SELECT count(*) FROM funding_entries),
+                    (SELECT COALESCE(sum(amount_cents), 0) FROM funding_entries),
+                    (SELECT count(*) FROM bookings)
+                """
+            ).fetchone()
+
+    def test_all_types_use_server_rates_and_sponsor_sees_only_totals(self):
+        types = ("standard", "reduced", "sponsored", "specialist_donated")
+        specialist = self.login("specialist")
+        sponsor = self.login("sponsor")
+        empty = sponsor.get("/slots").get_data(as_text=True)
+        self.assertRegex(empty, r"<dt>Наличност във фонда</dt>\s*<dd>400 €</dd>")
+        self.assertRegex(empty, r"<dt>Финансирани резервации</dt>\s*<dd>0</dd>")
+        publish_form = specialist.get("/slots").get_data(as_text=True)
+        for kind in types:
+            self.assertIn(f'value="{kind}"', publish_form)
+
+        person = self.login("person")
+        for offset, kind in enumerate(types):
+            slot_id = self.publish(specialist, kind, offset)
+            self.assertEqual(self.reserve(person, slot_id).status_code, 303)
+
+        with db.connect() as connection:
+            bookings = connection.execute(
+                """
+                SELECT s.kind, b.person_charge_cents, b.specialist_payment_cents
+                FROM bookings b JOIN slots s ON s.id = b.slot_id ORDER BY s.starts_at
+                """
+            ).fetchall()
+        self.assertEqual(bookings, [
+            ("standard", 4000, 4000), ("reduced", 2000, 2000),
+            ("sponsored", 100, 4000), ("specialist_donated", 0, 0),
+        ])
+        self.assertEqual(self.totals(), (36_000, 1, 4000, 4))
+        dashboard = person.get("/slots").get_data(as_text=True)
+        self.assertIn("Предложена цена", dashboard)
+        self.assertNotIn("Наличност във фонда", dashboard)
+        summary = sponsor.get("/slots").get_data(as_text=True)
+        self.assertRegex(summary, r"<dt>Наличност във фонда</dt>\s*<dd>360 €</dd>")
+        self.assertRegex(summary, r"<dt>Финансирани резервации</dt>\s*<dd>1</dd>")
+        self.assertNotIn("Демо участник", summary)
+        self.assertNotIn("person@dead-air.example", summary)
+        self.assertEqual(sponsor.post(f"/slots/{slot_id}/reserve").status_code, 403)
+
+    def test_sponsor_totals_are_scoped_to_the_signed_in_sponsor(self):
+        def remove_sponsor(sponsor_id):
+            with db.connect() as connection:
+                connection.execute("DELETE FROM sponsor_funds WHERE sponsor_id = %s", (sponsor_id,))
+                connection.execute("DELETE FROM accounts WHERE id = %s", (sponsor_id,))
+
+        with db.connect() as connection:
+            other_sponsor = connection.execute(
+                """
+                INSERT INTO accounts (email, display_name, role, password_hash)
+                SELECT %s, %s, role, password_hash FROM accounts WHERE email = %s
+                RETURNING id
+                """,
+                ("other-sponsor@dead-air.example", "Втори демо спонсор", db.DEMO_SPONSOR_EMAIL),
+            ).fetchone()[0]
+            connection.execute(
+                "INSERT INTO sponsor_funds (sponsor_id, balance_cents) VALUES (%s, 12400)",
+                (other_sponsor,),
+            )
+        self.addCleanup(remove_sponsor, other_sponsor)
+
+        own = self.login("sponsor").get("/slots").get_data(as_text=True)
+        other = self.login("other-sponsor").get("/slots").get_data(as_text=True)
+        self.assertIn("<dd>400 €</dd>", own)
+        self.assertNotIn("<dd>124 €</dd>", own)
+        self.assertIn("<dd>124 €</dd>", other)
+        self.assertNotIn("<dd>400 €</dd>", other)
+
+    def test_two_requests_for_one_sponsored_slot_only_debit_once(self):
+        slot_id = self.publish(self.login("specialist"), "sponsored")
+        attempts = self.race(slot_id, slot_id)
+        self.assertEqual(sorted(attempt.status_code for attempt in attempts), [303, 409])
+        self.assertEqual(self.totals(), (36_000, 1, 4000, 1))
+
+    def test_two_different_slots_cannot_overspend_the_same_fund(self):
+        specialist = self.login("specialist")
+        slots = [self.publish(specialist, "sponsored", offset) for offset in range(2)]
+        with db.connect() as connection:
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 4000")
+        attempts = self.race(*slots)
+        self.assertEqual(sorted(attempt.status_code for attempt in attempts), [303, 409])
+        loser = next(index for index, attempt in enumerate(attempts) if attempt.status_code == 409)
+        self.assertIn("Няма достатъчно средства", attempts[loser].get_data(as_text=True))
+        self.assertEqual(self.totals(), (0, 1, 4000, 1))
+        person = self.login("person")
+        dashboard = person.get("/slots").get_data(as_text=True)
+        self.assertNotIn(f'action="/slots/{slots[loser]}/reserve"', dashboard)
+        self.assertIn("Няма достатъчно средства във фонда.", dashboard)
+        self.assertEqual(self.reserve(person, slots[loser]).status_code, 409)
+        self.assertEqual(self.totals(), (0, 1, 4000, 1))
+
+    def test_failed_ledger_write_rolls_back_the_booking_and_debit(self):
+        slot_id = self.publish(self.login("specialist"), "sponsored")
+        with db.connect() as connection:
+            connection.execute("ALTER TABLE funding_entries ADD CONSTRAINT reject_test_ledger_write CHECK (amount_cents < 0)")
+        try:
+            self.assertEqual(self.reserve(self.login("person"), slot_id).status_code, 503)
+        finally:
+            with db.connect() as connection:
+                connection.execute("ALTER TABLE funding_entries DROP CONSTRAINT reject_test_ledger_write")
+        self.assertEqual(self.totals(), (40_000, 0, 0, 0))

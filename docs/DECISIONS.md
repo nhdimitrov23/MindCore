@@ -15,3 +15,5 @@
 | 2026-11-28 | Serve the UI, CSS, and JSON routes from one Flask process using Jinja templates. | One Python workflow serves both the page and API from the same origin. |
 | 2026-11-28 | Use opaque PostgreSQL-backed web sessions with separate form protection. | Sessions can expire or be revoked, and the API gets identity and role from a database lookup rather than form inputs. |
 | 2026-11-28 | M2 demonstrates a standard appointment with UTC times. | The specialist and person can complete one booking using the existing unique constraint. The funding transaction and additional types follow in M3. |
+| 2026-11-28 | Use one transaction for sponsored reservations, the shared fund debit, and the funding ledger. Scope sponsor totals to the signed-in account. | Prevents partial or double charges and keeps participant details out of sponsor views. |
+| 2026-11-28 | Mark sponsored slots as unavailable when the fund cannot cover them. | The page reflects the current balance, and the transaction guard covers stale pages and simultaneous bookings. |

@@ -1,57 +1,40 @@
 ## Where we are
 
-M2 is committed on `main`. Flask serves the Bulgarian status page, seeded sign-in, standard slot publishing, and one-time reservations. Computer #1 finished the code and verification. Its persistent Docker database setup is deferred. The receiving computer should prepare its own database and pick up M3, sponsor funding and the remaining appointment types.
+M3 adds all four simulated booking types and a sponsor dashboard to the existing Flask app. Sponsored bookings use the existing PostgreSQL fund and ledger. The health page, seeded sign-in, and standard booking remain available on the same server. The next milestone is M4, interface and presentation.
 
 ## Works and verified
 
-- The M2 implementation in the checkout matches the tested source. Its commit is `3549d56d7afece94033c5d04b7bc533b5528b010`.
-- On Computer #1, reran the 10 database-independent API and M2 tests, Python syntax checks, Ruff, and `pip check`. All passed. `/` and `/health` passed through the Flask test client.
-- M2 validation ran all 14 tests against temporary PostgreSQL 18.7. All passed, including sign-in for three seeded roles, session revocation, authorization, overlap checks, and simultaneous attempts to reserve one slot. Exactly one booking succeeded. The temporary database was stopped after testing.
-- Chromium verified keyboard navigation, visible focus, form loading feedback, mobile layout, contrast, reduced motion, and the empty specialist view with fixture responses.
+- All 19 tests passed against local PostgreSQL 18.7 in temporary schemas. They verify the four prices, role checks, sponsor isolation, competing reservations for one slot, competing debits against the last €40, and rollback when a ledger insert fails.
+- In Chromium at 390 px, the specialist published a sponsored slot, the participant saw the proposed €1 fee and confirmed the reservation, and the sponsor saw the seeded fund go from €400 to €360 and the funded count from 0 to 1. PostgreSQL contained one booking and one €40 ledger entry. The sponsor view showed aggregate totals only.
+- Ruff, Python dependency consistency, and Python and Jinja compilation checks passed. The live health endpoint returned HTTP 200. Tests and the browser walkthrough used disposable schemas and preserved persistent demo data.
 
 ## Broken or unfinished
 
-- The persistent Docker database and seeded sign-in were deferred on Computer #1. Set them up on the receiving computer using the README. The receiving computer needs its own database passwords and demo password.
-- Computer #1's manual Flask start reported a Windows bind error on port `8000`. Use `8081` if the error recurs in Windows CMD. The fallback still needs a manual check on Computer #1. The default is `8000` on the receiving computer.
-- The full funded-booking demo, sponsor totals, final dependency advisory audit, and final laptop rehearsal remain open. M2 currently supports simulated standard bookings.
+- Restart the development Flask process to load M3. The changes use the existing schema and demo accounts. Check the current local fund balance before rehearsing.
+- M4 interface polish, the final Python dependency advisory audit, and the final jury rehearsal remain open. The M3 browser walkthrough was verified on Arch Linux.
 
 ## Exact next task
 
-**M3 — Sponsor funding, estimated four hours.** Verify the receiving checkout and the M2 regression tests. Present the milestone plan for approval before editing.
-
-1. Extend `backend/slots.py` and `backend/templates/slots.html` to publish, list, and reserve all four approved slot types. Keep the seeded sign-in and standard booking workflow. Use the simulated prices in [SPEC.md](SPEC.md) and the labels in [CLAIMS.md](CLAIMS.md).
-2. Use the existing tables in `backend/migrations/001_initial.sql`. A sponsored reservation must insert the booking, debit the shared simulated fund by €40, and insert the funding ledger entry in one PostgreSQL transaction. Charge the proposed €1 participant fee in the simulated booking record. Apply the other rates from the specification. Keep actual payment processing out of the demo.
-3. Use the existing server role checks and extend the sponsor view to show aggregate fund balance and funded-booking count. Update the route and integration tests under `backend/`. Extend the CSS only as needed for the existing calm register.
-4. Acceptance requires all four types to be bookable. One funded reservation changes the balance and count once. An insufficient balance or a duplicate booking leaves the fund and ledger intact. Test the race between requests, unauthorized sponsor access, and the standard booking regression.
-5. Main risks are double charging, concurrent bookings against the same fund, and exposing participant details to sponsors. Use the existing unique booking constraint, a guarded fund update inside the booking transaction, and aggregate-only sponsor queries.
+1. Approve **M4 — Interface and presentation (2 hours)** before editing. Start with `backend/templates/slots.html`, shared templates under `backend/templates/`, and `backend/static/site.css`. Use the [design tokens](DESIGN.md) and keep the existing Flask flow.
+2. Make the appointment type, simulated price, reservation confirmation, and sponsor balance easy to identify during the walkthrough. Use motion only where it clarifies state and honor reduced-motion settings. Verify keyboard focus, contrast, error and empty states, mobile layout, and the M3 regression suite.
+3. Main risks are visual changes hiding controls or labels and presentation copy implying real payments or real partners. Keep standard and sponsored booking functional, distinguish proposed prices and simulated totals, and verify claims against [CLAIMS.md](CLAIMS.md).
 
 ## Decisions made since the last handoff
 
-- M2 uses opaque PostgreSQL-backed sessions and separate form protection. The standard slot flow shows UTC and uses seeded fictional profiles. These decisions are already in [DECISIONS.md](DECISIONS.md).
-- The team is transferring continued development to the next computer. The receiving computer will provision its own database volume and credentials.
+- A sponsored reservation books the slot, debits the existing shared demo fund, and writes one funding entry in the same PostgreSQL transaction. Sponsor pages read the signed-in sponsor's aggregate totals. See [DECISIONS.md](DECISIONS.md).
+- A freshly loaded page shows an underfunded sponsored slot as unavailable. The database still guards stale and simultaneous submissions.
 
 ## Environment
 
-- Use your own GitHub credentials with repo access. Install Git, Python 3.14, Docker, and Docker Compose 2.23.1 or later. The project pins Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Compose uses PostgreSQL 18.7 on loopback port `5432`.
-- Clone or fast-forward `main` in your own folder. Follow the [README](../README.md) for platform-specific virtual environment, Compose startup, and database connection setup. Install packages with `python -m pip install -r backend/requirements.txt` in the virtual environment.
-- Environment variable names are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. Keep credentials and `.env` local. The Compose database is `dead_air` and its dedicated app role is `dead_air_app`. Set `DATABASE_URL` in the same shell that starts Flask and runs the database commands. Choose a separate private password when the fictional seed prompts for it.
-- With the virtual environment active and PostgreSQL running, run these in order from the repository root.
-
-```text
-python -m pip check
-python -m backend.db migrate
-python -m backend.db seed
-python -m unittest backend.test_api backend.test_m2 backend.test_database -v
-python -m flask --app backend.main run --host 127.0.0.1 --port 8000
-```
+- Verified on Arch with the existing Python 3.14 environment and PostgreSQL 18.7. Dependencies remain Flask 3.1.3, Pydantic 2.14.3, and Psycopg 3.3.9. Follow the [README](../README.md) for clone setup, Docker, and virtual environment commands.
+- Environment variable names are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. Start PostgreSQL and export the existing `DATABASE_URL` in the terminal that runs Flask. Keep the private local environment and demo password on this computer.
+- With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state
 
-- Repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. M2 was verified at `3549d56d7afece94033c5d04b7bc533b5528b010`. This document belongs to the subsequent handoff checkpoint. After fetching, compare `git rev-parse HEAD` with `git rev-parse origin/main` and use `git log -1 --oneline` to identify the checkpoint.
-- Latest demo tag `demo-ok-1` points to the foundation at `327badf4842e813d990b307aa12efee19d9a4b88`. The local `.env`, database volume, demo password, and virtual environment are machine-specific.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The base before the M3 changes is `fa17d8883f1d735249f7a34193236dbfcef94b64`. Check `git rev-parse HEAD` and `git rev-parse origin/main` after the next sync.
+- The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status
 
-**M2 standard booking can run once the receiving database is seeded.** Open [Dead Air](http://127.0.0.1:8000/), or use `8081` if that is the chosen Flask port. Select **Вход за демото**. Sign in as `specialist@dead-air.example`, publish a future UTC slot, and sign out. Sign in as `person@dead-air.example`, reserve the slot, and verify it appears under **Вашите резервации**. To test the conflict, open the slot in two signed-in browser sessions before trying to reserve it from both.
-
-**The full sponsored demo is pending M3.** After M3, repeat the flow with a sponsored slot, then sign in as `sponsor@dead-air.example`. Confirm one funded booking and a €40 simulated debit. The homepage and the [health endpoint](http://127.0.0.1:8000/health) work before account setup.
+**Sponsored booking flow: Yes.** Start Flask and open [Dead Air](http://127.0.0.1:8000/). Sign in as `sponsor@dead-air.example` and note the balance and funded count. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot of type **Финансиран**. Sign out, sign in as `person@dead-air.example`, and reserve that slot. Check **Вашите резервации** for confirmation. Sign back in as the sponsor. The balance should be €40 lower and the funded count one higher. All amounts are simulated.

@@ -15,7 +15,7 @@ from backend.main import app
 from backend.test_m2 import form_token
 
 
-class DatabaseTests(unittest.TestCase):
+class DatabaseTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         schema_name = f"dead_air_test_{uuid4().hex}"
@@ -34,6 +34,8 @@ class DatabaseTests(unittest.TestCase):
         with db.connect() as connection:
             connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
 
+
+class DatabaseTests(DatabaseTestCase):
     def test_rejects_a_url_for_the_wrong_database(self):
         dsn = make_conninfo(os.environ["DATABASE_URL"], dbname="postgres")
         with (

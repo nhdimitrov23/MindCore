@@ -75,7 +75,7 @@ a {
   color: inherit;
 }
 
-:where(a, button, input):focus-visible {
+:where(a, button, input, select):focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 4px;
 }
@@ -193,7 +193,8 @@ a {
   font-weight: 650;
 }
 
-.form-stack input:not([type="hidden"]) {
+.form-stack input:not([type="hidden"]),
+.form-stack select {
   background: #fff;
   border: 1px solid #625e58;
   border-radius: 0.25rem;
@@ -206,6 +207,7 @@ a {
 }
 
 .form-stack input + label,
+.form-stack select + label,
 .form-stack button {
   margin-block-start: 0.5rem;
 }
@@ -246,4 +248,33 @@ a {
     scroll-behavior: auto;
     transition: none;
   }
+}
+
+.booking-types,
+.fund-summary {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  list-style: none;
+  padding: 0;
+}
+
+.booking-types li,
+.fund-summary div {
+  border: 1px solid #bdbab4;
+  padding: 0.9rem 1rem;
+}
+
+.fund-summary dt {
+  font-weight: 650;
+}
+
+.fund-summary dd {
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-weight: 650;
+  margin: 0.25rem 0 0;
+}
+
+.slot-prices {
+  margin: 0.35rem 0 0;
 }

@@ -1,6 +1,6 @@
 # Dead Air
 
-Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build has a status page and the M1 database foundation. Sign-in, slot publishing, booking, and sponsor totals are planned in the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
+Dead Air is a Bulgarian prototype for coordinating funded, confidential appointments in specialists’ free slots. The current build includes seeded sign-in, slot publishing, four simulated booking types, and aggregate sponsor totals. See the [approved specification](docs/SPEC.md) and [handoff](docs/HANDOFF.md).
 
 The original split frontend and API were consolidated into one Python Flask app. Flask renders Jinja templates, serves plain CSS, and returns JSON. There is no separate frontend build or server. [Decisions](docs/DECISIONS.md)
 
@@ -11,7 +11,7 @@ The original split frontend and API were consolidated into one Python Flask app.
 
 ## Run the app
 
-Run all commands from the root of your clone. Use Python 3.14. The backend versions are pinned in [backend/requirements.txt](backend/requirements.txt). The homepage and health endpoint work before PostgreSQL is set up. Use PostgreSQL for migrations, seeding, and database tests.
+Run all commands from the root of your clone. Use Python 3.14. The backend versions are pinned in [backend/requirements.txt](backend/requirements.txt). The homepage and health endpoint work before PostgreSQL is set up. Connect PostgreSQL and export `DATABASE_URL` in the Flask terminal to use sign-in, booking, and sponsor views.
 
 ### Arch Linux (Bash or Fish)
 
@@ -61,7 +61,7 @@ Create a private `.env` from [.env.example](.env.example) on each computer. Git 
 | --- | --- |
 | `POSTGRES_PASSWORD` | The password for the container’s `postgres` admin account. Set it in `.env` before starting Compose. |
 | `DEAD_AIR_APP_PASSWORD` | A separate password for `dead_air_app`. Set it in `.env` before starting Compose. |
-| `DATABASE_URL` | The application connection string. Export it in the terminal that runs the Python database commands below. |
+| `DATABASE_URL` | The application connection string. Export it in the terminal that runs Flask and the Python database commands below. |
 
 ### Arch Linux
 
@@ -133,7 +133,7 @@ If `dead_air` already exists with a different owner, run `ALTER DATABASE dead_ai
 
 ## Apply migrations and seed the demo
 
-With PostgreSQL running, set `DATABASE_URL` in the shell that will run the Python commands. Use `postgresql://dead_air_app:<url-encoded-app-password>@127.0.0.1:5432/dead_air`, substituting the app role password. Putting the URL in `.env` alone does not export it to Python.
+With PostgreSQL running, set `DATABASE_URL` in the shell that will start Flask and run the Python database commands. Use `postgresql://dead_air_app:<url-encoded-app-password>@127.0.0.1:5432/dead_air`, substituting the app role password. Putting the URL in `.env` alone does not export it to Python.
 
 In **Bash**, paste the full URL at the hidden prompt.
 
@@ -149,6 +149,12 @@ In **Fish**, paste the full URL at the hidden prompt.
 read --silent --prompt-str 'DATABASE_URL: ' --export DATABASE_URL
 ```
 
+If the URL is already saved as an unquoted `DATABASE_URL` entry in the local `.env`, Fish can load it directly.
+
+```fish
+set -gx DATABASE_URL (sed -n 's/^DATABASE_URL=//p' .env)
+```
+
 In **Windows CMD**, paste the URL in a private terminal. CMD displays input.
 
 ```cmd
@@ -160,7 +166,7 @@ In the same terminal, run these steps on Arch:
 ```bash
 backend/.venv-dead-air/bin/python -m backend.db migrate
 backend/.venv-dead-air/bin/python -m backend.db seed
-backend/.venv-dead-air/bin/python -m unittest backend.test_database -v
+backend/.venv-dead-air/bin/python -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
 ```
 
 On Windows CMD:
@@ -168,9 +174,20 @@ On Windows CMD:
 ```cmd
 backend\.venv-dead-air\Scripts\python.exe -m backend.db migrate
 backend\.venv-dead-air\Scripts\python.exe -m backend.db seed
-backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_database -v
+backend\.venv-dead-air\Scripts\python.exe -m unittest backend.test_api backend.test_m2 backend.test_database backend.test_m3 -v
 ```
 
 Migrations run in filename order under `backend/migrations/`. A second run applies zero files. Add a new numbered file for future schema changes.
 
-The seed prompts for a demo password of at least 12 characters and creates the fictional person, specialist, and sponsor accounts and a simulated fund. Rerunning it preserves existing accounts and balances. The three integration tests use and remove an isolated schema. They check repeatable setup, the application database identity, and rejection of a duplicate reservation.
+The seed prompts for a demo password of at least 12 characters and creates the fictional person, specialist, and sponsor accounts and a simulated fund. Rerunning it preserves existing accounts and balances. Database tests use and remove their own temporary schemas. They cover migration and seed repeatability, booking limits, and sponsor funding.
+
+## Try the sponsored booking demo
+
+After the database is configured and Flask is running, open [Dead Air](http://127.0.0.1:8000/). Use the demo login password chosen during seeding.
+
+1. Sign in as `sponsor@dead-air.example` and note the fund balance and funded booking count.
+2. Sign out, sign in as `specialist@dead-air.example`, and publish a future UTC slot with type **Финансиран**.
+3. Sign out, sign in as `person@dead-air.example`, and reserve the slot. Check **Вашите резервации** for the confirmation and the proposed €1 platform fee.
+4. Sign back in as the sponsor. The fund should be €40 lower and the funded count one higher. A fresh demo fund goes from €400 to €360 on its first sponsored booking.
+
+The [approved specification](docs/SPEC.md#scope) lists the four prices. Standard, reduced, and donated bookings leave sponsor totals as they were. Sponsored slots display an unavailable message when the fund cannot cover the specialist payment.

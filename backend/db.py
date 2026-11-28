@@ -10,10 +10,11 @@ from pathlib import Path
 import psycopg
 
 MIGRATIONS = Path(__file__).with_name("migrations")
+DEMO_SPONSOR_EMAIL = "sponsor@dead-air.example"
 DEMO_ACCOUNTS = (
     ("person@dead-air.example", "Демо участник", "person"),
     ("specialist@dead-air.example", "Демо специалист", "specialist"),
-    ("sponsor@dead-air.example", "Демо спонсор", "sponsor"),
+    (DEMO_SPONSOR_EMAIL, "Демо спонсор", "sponsor"),
 )
 DEMO_FUND_CENTS = 40_000
 DUMMY_PASSWORD_HASH = "scrypt:65536:8:2:" + "00" * 16 + ":" + "00" * 64
@@ -120,7 +121,7 @@ def seed(password):
             SELECT id, %s FROM accounts WHERE email = %s AND role = 'sponsor'
             ON CONFLICT (sponsor_id) DO NOTHING
             """,
-            (DEMO_FUND_CENTS, "sponsor@dead-air.example"),
+            (DEMO_FUND_CENTS, DEMO_SPONSOR_EMAIL),
         )
 
 

@@ -3,6 +3,12 @@
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
+{% macro price_details(kind, person_cents, specialist_cents) %}
+  <p class="slot-prices"><strong>Предложена цена</strong> · {{ person_cents|euro }} за участника · {{ specialist_cents|euro }} за специалиста</p>
+  {% if kind == "sponsored" %}
+    <p class="slot-prices">Фондът покрива плащането към специалиста. Участникът плаща отделна такса за платформата.</p>
+  {% endif %}
+{% endmacro %}
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
@@ -16,14 +22,20 @@
       </header>
 
       <h1>{{ account.display_name }}</h1>
-      <p>Симулация с измислени профили и часове.</p>
+      <p>Симулация с измислени профили, часове и плащания.</p>
 
       {% if account.role == "specialist" %}
         <section class="workspace-section" aria-labelledby="publish-heading">
-          <h2 id="publish-heading">Публикуване на стандартен час</h2>
+          <h2 id="publish-heading">Публикуване на час</h2>
           {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
           <form class="form-stack" method="post" action="{{ url_for('slots.publish') }}" data-pending-message="Публикуване…">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="kind">Вид на часа</label>
+            <select id="kind" name="kind" required>
+              {% for kind, rates in booking_types.items() %}
+                <option value="{{ kind }}"{% if values.get('kind', 'standard') == kind %} selected{% endif %}>{{ rates.label }}</option>
+              {% endfor %}
+            </select>
             <label for="starts_at">Начало (UTC)</label>
             <input id="starts_at" name="starts_at" type="datetime-local" value="{{ values.get('starts_at', '') }}" required>
             <label for="ends_at">Край (UTC)</label>
@@ -38,7 +50,10 @@
             <ul class="slot-list">
               {% for slot in slots %}
                 <li>
-                  <span>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</span>
+                  <div>
+                    <strong>{{ booking_types[slot.kind].label }}</strong>
+                    <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                  </div>
                   <strong>{{ "Резервиран" if slot.booked else "Свободен" }}</strong>
                 </li>
               {% endfor %}
@@ -50,25 +65,31 @@
 
       {% elif account.role == "person" %}
         <section class="workspace-section" aria-labelledby="available-heading">
-          <h2 id="available-heading">Свободни стандартни часове</h2>
+          <h2 id="available-heading">Свободни часове</h2>
           {% if slots %}
             <ul class="slot-list">
               {% for slot in slots %}
+                {% set rates = booking_types[slot.kind] %}
                 <li>
                   <div>
-                    <strong>{{ slot.specialist }}</strong>
+                    <strong>{{ rates.label }} · {{ slot.specialist }}</strong>
                     <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                    {{ price_details(slot.kind, rates.person_cents, rates.specialist_cents) }}
                   </div>
-                  <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button class="action" type="submit" aria-label="Резервирайте часа на {{ slot.starts_at|slot_time }}">Резервирайте</button>
-                    <span class="form-status" role="status"></span>
-                  </form>
+                  {% if slot.can_reserve %}
+                    <form method="post" action="{{ url_for('slots.reserve', slot_id=slot.id) }}" data-pending-message="Резервиране…">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="action" type="submit" aria-label="Резервирайте часа на {{ slot.starts_at|slot_time }}">Резервирайте</button>
+                      <span class="form-status" role="status"></span>
+                    </form>
+                  {% else %}
+                    <p>Няма достатъчно средства във фонда.</p>
+                  {% endif %}
                 </li>
               {% endfor %}
             </ul>
           {% else %}
-            <p>В момента няма свободни стандартни часове.</p>
+            <p>В момента няма свободни часове.</p>
           {% endif %}
         </section>
         <section class="workspace-section" aria-labelledby="reservations-heading">
@@ -78,8 +99,9 @@
               {% for slot in reservations %}
                 <li>
                   <div>
-                    <strong>{{ slot.specialist }}</strong>
+                    <strong>{{ booking_types[slot.kind].label }} · {{ slot.specialist }}</strong>
                     <p>{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
+                    {{ price_details(slot.kind, slot.person_charge_cents, slot.specialist_payment_cents) }}
                   </div>
                   <strong>Резервиран</strong>
                 </li>
@@ -89,11 +111,35 @@
             <p>Все още нямате резервации.</p>
           {% endif %}
         </section>
+        <section class="workspace-section" aria-labelledby="types-heading">
+          <h2 id="types-heading">Видове часове</h2>
+          <ul class="booking-types">
+            {% for kind, rates in booking_types.items() %}
+              <li>
+                <strong>{{ rates.label }}</strong>
+                {{ price_details(kind, rates.person_cents, rates.specialist_cents) }}
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
 
-      {% else %}
+      {% elif account.role == "sponsor" %}
         <section class="workspace-section" aria-labelledby="sponsor-heading">
           <h2 id="sponsor-heading">Спонсорство</h2>
-          <p>Демо профилът е активен. Финансираните резервации ще се появят тук, когато функцията е готова.</p>
+          {% if fund is not none %}
+            <dl class="fund-summary">
+              <div>
+                <dt>Наличност във фонда</dt>
+                <dd>{{ fund.balance_cents|euro }}</dd>
+              </div>
+              <div>
+                <dt>Финансирани резервации</dt>
+                <dd>{{ fund.funded_count }}</dd>
+              </div>
+            </dl>
+          {% else %}
+            <p>Няма наличен демо фонд за този профил.</p>
+          {% endif %}
         </section>
       {% endif %}
     </div>
