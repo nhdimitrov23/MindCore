@@ -179,7 +179,7 @@
                 <div class="filter-actions">
                   <button class="action action-secondary" type="submit">Приложете филтрите</button>
                   {% if date_filters %}
-                    <a href="{{ url_for('slots.dashboard', month=calendar.value, _anchor='appointment-date-picker') }}">Изчистете филтрите</a>
+                    <a data-clear-calendar-filters href="{{ url_for('slots.dashboard', month=calendar.value, _anchor='appointment-date-picker') }}">Изчистете филтрите</a>
                   {% endif %}
                 </div>
               </form>

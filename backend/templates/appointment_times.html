@@ -33,7 +33,7 @@
     {% endfor %}
   {% else %}
     <p class="empty-state">
-      {% if filter_values.day %}Няма свободни часове за избраните филтри.{% elif not calendar.has_openings %}Няма свободни часове през този месец.{% else %}Изберете дата, за да видите часовете.{% endif %}
+      {% if filter_values.day %}Няма свободни часове за избраните филтри.{% else %}Изберете дата, за да видите часовете.{% endif %}
     </p>
   {% endif %}
 </div>

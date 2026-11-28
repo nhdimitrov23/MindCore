@@ -129,6 +129,8 @@ def protect_response(response):
     if response.mimetype == "text/html":
         response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+    if request.endpoint == "slots.dashboard":
+        response.headers["Content-Security-Policy"] += "; connect-src 'self'"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

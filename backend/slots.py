@@ -183,9 +183,8 @@ def browse_month(selected, today):
             abort(400, "Изберете валиден месец.")
         if requested.isoformat()[:7] != value:
             abort(400, "Изберете валиден месец.")
-    else:
-        requested = today
-    return (selected or requested).replace(day=1)
+        return requested
+    return (selected or today).replace(day=1)
 
 
 def month_calendar(month, today, counts):
@@ -206,55 +205,57 @@ def month_calendar(month, today, counts):
     }
 
 
-def get_person_slots(account_id, filters, month):
-    last = month.replace(day=monthrange(month.year, month.month)[1])
-    parameters = {
+def availability_parameters(filters, first, last):
+    return {
         "fund_cents": BOOKING_TYPES["sponsored"].fund_cents,
         "kind": filters.kind,
         "specialist": filters.specialist,
         "other_than": filters.other_than,
         "time": filters.time,
-        "start": datetime.combine(month, time.min, UTC),
+        "start": datetime.combine(first, time.min, UTC),
         "end": datetime.combine(last, time.max, UTC),
     }
-    with db.connect() as connection:
-        with connection.cursor() as cursor:
-            counts = dict(cursor.execute(
-                """
-                SELECT (starts_at AT TIME ZONE 'UTC')::date, count(*)
-                FROM (
-                """ + PERSON_SLOT_AVAILABILITY + """
-                ) AS candidate WHERE can_reserve
-                GROUP BY 1
-                """,
-                parameters,
-            ))
-        with connection.cursor(row_factory=dict_row) as cursor:
-            available = []
-            if filters.day is not None:
-                available = cursor.execute(
-                    PERSON_SLOT_AVAILABILITY + " ORDER BY s.starts_at, s.id",
-                    {
-                        **parameters,
-                        "start": datetime.combine(filters.day, time.min, UTC),
-                        "end": datetime.combine(filters.day, time.max, UTC),
-                    },
-                ).fetchall()
-            reservations = cursor.execute(
-                """
-                SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
-                       a.display_name AS specialist, a.status AS specialist_status,
-                       b.id AS booking_id, b.person_charge_cents,
-                       (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
-                       to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
-                FROM bookings AS b
-                JOIN slots AS s ON s.id = b.slot_id
-                JOIN accounts AS a ON a.id = s.specialist_id
-                WHERE b.person_id = %s
-                ORDER BY s.starts_at
-                """,
-                (account_id,),
+
+
+def month_openings(connection, filters, month):
+    last = month.replace(day=monthrange(month.year, month.month)[1])
+    with connection.cursor() as cursor:
+        return dict(cursor.execute(
+            """
+            SELECT (starts_at AT TIME ZONE 'UTC')::date, count(*)
+            FROM (
+            """ + PERSON_SLOT_AVAILABILITY + """
+            ) AS candidate WHERE can_reserve
+            GROUP BY 1
+            """,
+            availability_parameters(filters, month, last),
+        ))
+
+
+def get_person_slots(account_id, filters, month):
+    with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        counts = month_openings(connection, filters, month)
+        available = []
+        if filters.day is not None:
+            available = cursor.execute(
+                PERSON_SLOT_AVAILABILITY + " ORDER BY s.starts_at, s.id",
+                availability_parameters(filters, filters.day, filters.day),
             ).fetchall()
+        reservations = cursor.execute(
+            """
+            SELECT s.id, s.kind, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
+                   a.display_name AS specialist, a.status AS specialist_status,
+                   b.id AS booking_id, b.person_charge_cents,
+                   (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
+                   to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
+            FROM bookings AS b
+            JOIN slots AS s ON s.id = b.slot_id
+            JOIN accounts AS a ON a.id = s.specialist_id
+            WHERE b.person_id = %s
+            ORDER BY s.starts_at
+            """,
+            (account_id,),
+        ).fetchall()
     return available, reservations, counts
 
 
@@ -541,6 +542,22 @@ def dashboard():
     if account.role == "admin":
         return redirect(url_for("admin.dashboard"), code=303)
     return render_dashboard(account)
+
+
+@routes.get("/slots/calendar")
+def calendar_month():
+    auth.require_role("person")
+    filters = read_slot_filters()
+    today = datetime.now(UTC).date()
+    month = browse_month(filters.day, today)
+    with db.connect() as connection:
+        counts = month_openings(connection, filters, month)
+    return render_template(
+        "appointment_calendar_month.html",
+        calendar=month_calendar(month, today, counts),
+        filter_values=filters.model_dump(mode="json", exclude_none=True),
+        date_filters=filters.model_dump(mode="json", exclude_none=True, exclude={"day"}),
+    )
 
 
 @routes.get("/sponsor")

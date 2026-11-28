@@ -172,6 +172,17 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertNotIn(f"/slots/{first_slot}/reserve", picker)
         self.assertNotIn(f"/slots/{other_day}/reserve", picker)
 
+        calendar_url = f"/slots/calendar?month={month}&day={first_date}&kind=standard"
+        fragment = participant.get(calendar_url)
+        self.assertEqual(fragment.status_code, 200)
+        html = fragment.get_data(as_text=True)
+        self.assertNotIn("<html", html)
+        self.assertIn(f'data-date="{first_date}" data-openings="2"', html)
+        self.assertIn(f'disabled data-date="{second_date}"', html)
+        self.assertIn(f"day={first_date}", html)
+        self.assertIn("kind=standard", html)
+        self.assertEqual(app.test_client().get(calendar_url).status_code, 401)
+
         day = participant.get(f"/slots?day={first_date}&kind=standard").get_data(as_text=True)
         self.assertRegex(day, rf'data-date="{first_date}" data-openings="2"[^>]*aria-current="date"')
         self.assertIn(f'disabled data-date="{second_date}"', day)

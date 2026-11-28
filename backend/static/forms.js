@@ -26,3 +26,70 @@ window.addEventListener("pageshow", () => {
 });
 
 document.querySelector("[data-confirmation]")?.focus();
+
+const calendarPicker = document.querySelector("[data-calendar-url]");
+
+if (calendarPicker) {
+  const panel = calendarPicker.closest(".workspace-panel");
+  const filterMonth = panel.querySelector('.appointment-filters input[name="month"]');
+  const clearFilters = panel.querySelector("[data-clear-calendar-filters]");
+  const announcement = calendarPicker.querySelector("[data-calendar-announcement]");
+  const warning = calendarPicker.querySelector("[data-calendar-error]");
+  let monthRequest;
+
+  calendarPicker.addEventListener("click", async (event) => {
+    const link = event.target.closest("a[data-calendar-step]");
+    if (!link || event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+
+    event.preventDefault();
+    monthRequest?.abort();
+    const pending = new AbortController();
+    monthRequest = pending;
+    const currentMonth = calendarPicker.querySelector("[data-calendar-month]");
+    currentMonth.setAttribute("aria-busy", "true");
+    warning.hidden = true;
+
+    const destination = new URL(link.href);
+    const endpoint = new URL(calendarPicker.dataset.calendarUrl, window.location.href);
+    endpoint.search = destination.search;
+
+    try {
+      const response = await fetch(endpoint, { signal: pending.signal });
+      if (!response.ok) throw new Error("Calendar month could not be loaded.");
+
+      const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
+      const newMonth = documentFragment.querySelector("[data-calendar-month]");
+      if (!newMonth) throw new Error("Calendar month markup is missing.");
+      if (pending.signal.aborted) return;
+
+      const restoreFocus = document.activeElement === link;
+      currentMonth.replaceWith(newMonth);
+      const month = destination.searchParams.get("month");
+      filterMonth.value = month;
+      if (clearFilters) {
+        const clearUrl = new URL(clearFilters.href);
+        clearUrl.searchParams.set("month", month);
+        clearFilters.href = clearUrl.href;
+      }
+
+      destination.hash = window.location.hash;
+      history.replaceState(history.state, "", destination);
+      const heading = newMonth.querySelector("#calendar-month");
+      announcement.textContent = heading.textContent;
+      if (restoreFocus) {
+        const nextControl = newMonth.querySelector(`a[data-calendar-step="${link.dataset.calendarStep}"]`);
+        (nextControl || heading).focus({ preventScroll: true });
+      }
+    } catch (error) {
+      if (!pending.signal.aborted) warning.hidden = false;
+    } finally {
+      if (monthRequest === pending) {
+        currentMonth.removeAttribute("aria-busy");
+        monthRequest = null;
+      }
+    }
+  });
+}

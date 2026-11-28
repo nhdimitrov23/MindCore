@@ -1,57 +1,10 @@
-<details id="appointment-date-picker" class="appointment-date-picker"{% if not filter_values.day or not slots %} open{% endif %}>
+<details id="appointment-date-picker" class="appointment-date-picker"
+         data-calendar-url="{{ url_for('slots.calendar_month') }}"{% if not filter_values.day or not slots or filter_values.day[:7] != calendar.value %} open{% endif %}>
   <summary class="appointment-calendar-toggle">
     <span>{% if filter_values.day %}Дата · {{ filter_values.day[8:10] }}.{{ filter_values.day[5:7] }}.{{ filter_values.day[:4] }}{% else %}Изберете дата{% endif %}</span>
     <span aria-hidden="true">▾</span>
   </summary>
-  <div class="appointment-calendar">
-    <nav class="appointment-month-navigation" aria-label="Месеци">
-      {% if calendar.previous %}
-        <a class="action action-secondary" href="{{ url_for('slots.dashboard', month=calendar.previous, _anchor='appointment-date-picker', **date_filters) }}" aria-label="Предишен месец"><span aria-hidden="true">‹</span></a>
-      {% else %}
-        <button class="action action-secondary" type="button" aria-label="Предишен месец" disabled><span aria-hidden="true">‹</span></button>
-      {% endif %}
-      <h3 id="calendar-month">{{ calendar.title }}</h3>
-      {% if calendar.next %}
-        <a class="action action-secondary" href="{{ url_for('slots.dashboard', month=calendar.next, _anchor='appointment-date-picker', **date_filters) }}" aria-label="Следващ месец"><span aria-hidden="true">›</span></a>
-      {% else %}
-        <button class="action action-secondary" type="button" aria-label="Следващ месец" disabled><span aria-hidden="true">›</span></button>
-      {% endif %}
-    </nav>
-    <table class="appointment-calendar-grid" aria-labelledby="calendar-month" aria-describedby="calendar-hint">
-      <thead>
-        <tr>
-          {% for short, full in (("Пн", "понеделник"), ("Вт", "вторник"), ("Ср", "сряда"), ("Чт", "четвъртък"), ("Пт", "петък"), ("Сб", "събота"), ("Нд", "неделя")) %}
-            <th scope="col" abbr="{{ full }}">{{ short }}</th>
-          {% endfor %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for week in calendar.weeks %}
-          <tr>
-            {% for cell in week %}
-              <td>
-                {% if cell %}
-                  {% set day, count = cell %}
-                  {% set value = day.isoformat() %}
-                  {% if count %}
-                    <a class="appointment-day appointment-day-open" data-date="{{ value }}" data-openings="{{ count }}"
-                       href="{{ url_for('slots.dashboard', day=value, _anchor='day-results', **date_filters) }}"
-                       aria-label="{{ day.strftime('%d.%m.%Y') }}, {{ '1 свободен час' if count == 1 else (count ~ ' свободни часа') }}"
-                       {% if value == filter_values.day %}aria-current="date"{% endif %}>
-                      <span aria-hidden="true">{{ day.day }}</span><small aria-hidden="true">{{ count }}</small>
-                    </a>
-                  {% else %}
-                    <button class="appointment-day" type="button" disabled data-date="{{ value }}"
-                            aria-label="{{ day.strftime('%d.%m.%Y') }}, няма свободни часове"
-                            {% if value == filter_values.day %}aria-current="date"{% endif %}>{{ day.day }}</button>
-                  {% endif %}
-                {% endif %}
-              </td>
-            {% endfor %}
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <p id="calendar-hint" class="password-hint">Числото под датата показва броя на свободните часове. Датите са в UTC.</p>
-  </div>
+  {% include "appointment_calendar_month.html" %}
+  <p class="calendar-announcement" role="status" data-calendar-announcement></p>
+  <p class="form-error" role="alert" data-calendar-error hidden>Месецът не можа да се зареди. Опитайте отново.</p>
 </details>
