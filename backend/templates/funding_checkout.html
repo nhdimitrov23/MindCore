@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "funding_macros.html" import language_picker, status_label with context %}
 {% set english = language == "en" %}
+{% set fund_label = "Общ фонд" if public_donation else ("Sponsor fund" if english else "Спонсорски фонд") %}
+{% set return_url = url_for('public_funding.donate') if public_donation else url_for('slots.sponsor_dashboard', lang=language) %}
 {% set state = contribution.status if contribution else "amount" %}
 {% set titles = {
   "amount": ("Добави финансиране", "Add funding"),
@@ -21,13 +23,10 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        {{ language_picker(language) }}
-      </header>
 
       <div id="main-content" class="workspace-intro funding-intro" tabindex="-1">
-        <a href="{{ url_for('slots.sponsor_dashboard', lang=language) }}">{{ "Back to sponsor dashboard" if english else "Към таблото на спонсора" }}</a>
+        {% if not public_donation %}{{ language_picker(language) }}{% endif %}
+        <a href="{{ return_url }}">{{ "Към даренията" if public_donation else ("Back to sponsor dashboard" if english else "Към таблото на спонсора") }}</a>
         <h1{% if contribution and state != "pending" %} tabindex="-1" data-confirmation{% endif %}>{{ titles[state][1 if english else 0] }}</h1>
         <p class="funding-notice"><strong>{{ "Demo payment" if english else "Демо плащане" }}</strong> · {{ "No real money will be charged." if english else "Няма да бъдат таксувани реални пари." }}</p>
       </div>
@@ -55,7 +54,9 @@
           {% else %}
             <h2 id="funding-action">{{ "Contribution details" if english else "Данни за вноската" }}</h2>
             <p>
-              {% if state == "credited" %}
+              {% if state == "credited" and public_donation %}
+                Примерната вноска е добавена към общия фонд.
+              {% elif state == "credited" %}
                 {{ "The demo contribution is recorded in your sponsor fund." if english else "Демонстрационната вноска е записана в спонсорския ви фонд." }}
               {% else %}
                 {{ "Your balance was unchanged by this contribution." if english else "Тази вноска не промени наличността във фонда." }}
@@ -66,15 +67,19 @@
               <div><dt>{{ "Recorded at" if english else "Записана на" }}</dt><dd>{{ contribution.resolved_at|slot_time }}</dd></div>
               <div><dt>{{ "Reference" if english else "Номер на вноската" }}</dt><dd>{{ contribution.id }}</dd></div>
             </dl>
-            <a class="action action-primary" href="{{ url_for('slots.sponsor_dashboard', lang=language) }}">{{ "View sponsor fund" if english else "Към спонсорския фонд" }}</a>
-            {% if state != "credited" %}
-              <a class="funding-retry" href="{{ url_for('funding.new_contribution', lang=language) }}">{{ "Start a new contribution" if english else "Започни нова вноска" }}</a>
+            {% if public_donation %}
+              <a class="action action-primary" href="{{ return_url }}">Нова вноска</a>
+            {% else %}
+              <a class="action action-primary" href="{{ return_url }}">{{ "View sponsor fund" if english else "Към спонсорския фонд" }}</a>
+              {% if state != "credited" %}
+                <a class="funding-retry" href="{{ url_for('funding.new_contribution', lang=language) }}">{{ "Start a new contribution" if english else "Започни нова вноска" }}</a>
+              {% endif %}
             {% endif %}
           {% endif %}
         </section>
 
         <aside class="workspace-panel funding-summary" aria-labelledby="funding-summary">
-          <h2 id="funding-summary">{{ "Sponsor fund" if english else "Спонсорски фонд" }}</h2>
+          <h2 id="funding-summary">{{ fund_label }}</h2>
           <dl>
             {% if contribution %}
               <div>
@@ -82,10 +87,12 @@
                 <dd>{{ contribution.amount_cents|euro(language) }}</dd>
               </div>
             {% endif %}
-            <div>
-              <dt>{{ "Available balance" if english else "Наличност във фонда" }}</dt>
-              <dd>{{ balance_cents|euro(language) }}</dd>
-            </div>
+            {% if not public_donation %}
+              <div>
+                <dt>{{ "Available balance" if english else "Наличност във фонда" }}</dt>
+                <dd>{{ balance_cents|euro(language) }}</dd>
+              </div>
+            {% endif %}
           </dl>
           <p>{{ "The shared fund helps cover sponsored appointments." if english else "Общият фонд покрива разходите за финансирани часове." }}</p>
         </aside>

@@ -11,16 +11,6 @@
   {% set specialist = account.role == 'specialist' %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        {% if not specialist %}
-          <a href="{{ url_for('slots.dashboard') }}">Моето табло</a>
-        {% endif %}
-        <form method="post" action="{{ url_for('auth.logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="action" type="submit">Изход</button>
-        </form>
-      </header>
       {% if specialist %}
         {% set specialist_section = "profile" %}
         {% include "specialist_tabs.html" %}

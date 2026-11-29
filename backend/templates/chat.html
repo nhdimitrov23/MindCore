@@ -6,11 +6,8 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <a href="{{ url_for('community.chat_list') }}">Всички разговори</a>
-      </header>
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="chat-heading">
+        <p><a href="{{ url_for('community.chat_list') }}">Всички разговори</a></p>
         <h1 id="chat-heading">Поверителен чат</h1>
         <p><strong>{{ thread.counterpart }}</strong> · {{ thread.starts_at|slot_time }}</p>
         {% if thread.cancelled_at %}<p>Часът е отменен от специалиста.</p>{% endif %}

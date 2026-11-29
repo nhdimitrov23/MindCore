@@ -51,36 +51,13 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        {% if account.role == "person" or (account.role == "specialist" and account.status == "active") %}
-          <nav class="dashboard-links" aria-label="Управление на профила">
-            {% if account.role == "person" %}<a href="{{ url_for('auth.account') }}">Профил</a>{% endif %}
-            <a href="{{ url_for('community.chat_list') }}">Съобщения</a>
-            <a href="{{ url_for('matching.index') }}">Анонимни заявки</a>
-            <a href="{{ url_for('scheduling.index') }}">Заявки за час</a>
-            {% if account.role == "person" %}
-              <a href="{{ url_for('slots.specialist_catalog') }}">Каталог</a>
-              <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
-              <a href="{{ url_for('community.volunteer') }}">Доброволчество</a>
-            {% endif %}
-          </nav>
-        {% endif %}
-        <div class="workspace-header-actions">
-          {% if account.role == "sponsor" %}{{ language_picker(language) }}{% endif %}
-          <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="{{ 'Signing out…' if english else 'Излизане…' }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="action action-secondary" type="submit">{{ "Sign out" if english else "Изход" }}</button>
-            <span class="form-status" role="status"></span>
-          </form>
-        </div>
-      </header>
       {% if account.role == "specialist" %}
         {% set specialist_section = "hours" %}
         {% include "specialist_tabs.html" %}
       {% endif %}
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
+        {% if account.role == "sponsor" %}{{ language_picker(language) }}{% endif %}
         <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}{{ 'Sponsor dashboard' if english else 'Табло на спонсора' }}{% endif %}</h1>
         {% if account.role == "person" %}
           <p>Плащанията се симулират при потвърждение в Dead Air. Не се обработват реални пари или карти.</p>

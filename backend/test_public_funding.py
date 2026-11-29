@@ -17,6 +17,24 @@ class PublicFundingTests(DatabaseTestCase):
         })
         self.assertEqual(response.status_code, 303)
 
+    def test_cancelled_or_declined_donation_cannot_be_credited_on_retry(self):
+        donor = app.test_client()
+        for outcome in ("cancelled", "declined"):
+            with self.subTest(outcome=outcome):
+                page = donor.get("/donate")
+                reference = re.search(r'name="contribution_id" value="([^"]+)"', page.get_data(as_text=True))[1]
+                url = donor.post("/donate", data={
+                    "csrf_token": form_token(page), "contribution_id": reference, "amount": "5",
+                }).location
+                token = form_token(donor.get(url))
+                self.assertEqual(donor.post(url, data={"csrf_token": token, "outcome": outcome}).status_code, 303)
+                self.assertEqual(donor.post(url, data={"csrf_token": token, "outcome": "credited"}).status_code, 303)
+                with db.connect() as connection:
+                    status, = connection.execute(
+                        "SELECT status FROM sponsor_contributions WHERE id = %s", (reference,),
+                    ).fetchone()
+                self.assertEqual(status, outcome)
+
     def test_public_gifts_share_one_fund_and_cover_a_voucher(self):
         donor = app.test_client()
         with db.connect() as connection:
@@ -25,8 +43,25 @@ class PublicFundingTests(DatabaseTestCase):
             page = donor.get("/donate")
             reference = re.search(r'name="contribution_id" value="([^"]+)"', page.get_data(as_text=True))[1]
             data = {"csrf_token": form_token(page), "contribution_id": reference, "amount": amount}
-            self.assertEqual(donor.post("/donate", data=data).status_code, 303)
-            self.assertEqual(donor.post("/donate", data=data).status_code, 303)
+            review = donor.post("/donate", data=data)
+            self.assertEqual(review.status_code, 303)
+            self.assertEqual(donor.post("/donate", data={**data, "amount": "100"}).location, review.location)
+            with db.connect() as connection:
+                entry = connection.execute(
+                    "SELECT status, amount_cents FROM sponsor_contributions WHERE id = %s", (reference,),
+                ).fetchone()
+            self.assertEqual(entry, ("pending", int(amount) * 100))
+            checkout = donor.get(review.location)
+            self.assertIn('data-funding-checkout', checkout.get_data(as_text=True))
+            stranger = app.test_client()
+            self.assertEqual(stranger.get(review.location).status_code, 404)
+            self.assertEqual(stranger.post(review.location, data={
+                "csrf_token": form_token(stranger.get("/donate")), "outcome": "credited",
+            }).status_code, 404)
+            payment = {"csrf_token": form_token(checkout), "outcome": "credited"}
+            self.assertEqual(donor.post(review.location, data=payment).status_code, 303)
+            self.assertEqual(donor.post(review.location, data=payment).status_code, 303)
+            self.assertIn("Вноската е добавена", donor.get(review.location).get_data(as_text=True))
 
         start = datetime.now(UTC) + timedelta(days=4)
         with db.connect() as connection:

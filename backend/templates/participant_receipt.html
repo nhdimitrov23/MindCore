@@ -3,7 +3,6 @@
 {% block body %}
 <main class="workspace" data-register="calm">
   <div class="workspace-content">
-    <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a></header>
     <div id="main-content" class="workspace-intro" tabindex="-1">
       <h1>{% if order.released_at %}Резервацията е отменена{% elif order.status == "declined" %}Демо плащането е отказано{% elif order.status == "cancelled" %}Плащането е отменено{% elif order.course_id %}Пакетът е добавен{% else %}Резервацията е потвърдена{% endif %}</h1>
       <p>{{ order.specialist }} · {{ order.title if order.course_id else order.starts_at|slot_time }}</p>

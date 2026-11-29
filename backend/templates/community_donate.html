@@ -3,10 +3,6 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <a href="{{ url_for('public_funding.contact') }}">Свържете се с екипа</a>
-      </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
         <h1>Дарете в общия фонд</h1>
         <p>Хора и компании могат да обединят средства за финансирани първи срещи и отстъпки за пакети с няколко посещения.</p>
@@ -14,17 +10,14 @@
       <section class="workspace-section workspace-panel" aria-labelledby="contribution-heading">
         <h2 id="contribution-heading">Вноска в общия фонд</h2>
         {% if simulation_available %}
-          <p id="donation-info">Вноската е примерна. Формулярът записва сумата във фонда без плащане или данни за карта.</p>
-          {% for message in get_flashed_messages(category_filter=["donation_success"]) %}
-            <p class="confirmation" role="status">{{ message }}</p>
-          {% endfor %}
+          <p id="donation-info">Изберете сума и продължете към симулирано плащане с демо карта.</p>
           {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
           <form class="form-stack" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="contribution_id" value="{{ contribution_id }}">
             <label for="donation-amount">Сума (€)</label>
             <input id="donation-amount" name="amount" inputmode="decimal" maxlength="11" value="{{ amount }}" aria-describedby="donation-info" required>
-            <button class="action action-primary" type="submit">Добавете примерна вноска</button>
+            <button class="action action-primary" type="submit">Продължете към плащане</button>
           </form>
         {% else %}
           <p>Онлайн плащанията предстоят. Свържете се с екипа, ако искате да подкрепите фонда.</p>

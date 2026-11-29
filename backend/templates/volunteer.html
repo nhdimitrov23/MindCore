@@ -6,12 +6,6 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        {% if account and account.role in ('person', 'specialist') %}
-          <a href="{{ url_for('auth.account') }}">Към профила</a>
-        {% endif %}
-      </header>
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="volunteer-heading">
         <h1 id="volunteer-heading">Доброволчество</h1>
         <p>Помагайте с ориентиране в платформата, достъпност и организация.</p>

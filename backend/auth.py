@@ -13,6 +13,7 @@ from flask import (
     abort,
     current_app,
     flash,
+    g,
     redirect,
     render_template,
     request,
@@ -329,6 +330,8 @@ def open_session(email, password, previous_token):
 
 
 def current_account():
+    if "current_account" in g:
+        return g.current_account
     digest = session_digest(request.cookies.get(COOKIE_NAME))
     if digest is None:
         return None
@@ -343,7 +346,8 @@ def current_account():
             """,
             (digest,),
         ).fetchone()
-    return Account(*row) if row else None
+    g.current_account = Account(*row) if row else None
+    return g.current_account
 
 
 def require_role(role):

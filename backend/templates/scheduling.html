@@ -6,10 +6,6 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
-      </header>
 
       {% if specialist_id is defined %}
         <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="request-heading">

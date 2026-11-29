@@ -5,7 +5,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import psycopg
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, g, render_template, request
 from pydantic import BaseModel
 from werkzeug.exceptions import HTTPException, SecurityError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -94,6 +94,11 @@ app.add_template_global(auth.csrf_token)
 app.add_template_filter(auth.specialist_display_name)
 
 
+@app.template_global()
+def current_account():
+    return auth.current_account()
+
+
 @app.template_filter()
 def slot_time(value):
     return value.astimezone(UTC).strftime("%d.%m.%Y, %H:%M UTC")
@@ -172,7 +177,9 @@ def http_error(error):
     if message == type(error).description:
         message = default_messages.get(error.code, "Действието не може да бъде изпълнено.")
     response = error.get_response()
-    response.set_data(render_template("error.html", code=error.code, message=message))
+    response.set_data(render_template(
+        "error.html", code=error.code, message=message, navigation_account=g.get("current_account"),
+    ))
     return response
 
 
@@ -183,6 +190,7 @@ def database_unavailable(error):
         render_template(
             "error.html",
             code=503,
+            navigation_account=g.get("current_account"),
             message="Връзката с базата данни е временно недостъпна. Опитайте отново.",
         ),
         503,

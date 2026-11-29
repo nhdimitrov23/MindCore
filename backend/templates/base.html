@@ -9,6 +9,7 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">{% block skip_label %}Към съдържанието{% endblock %}</a>
+  {% include "site_navigation.html" %}
   {% block body %}{% endblock %}
 </body>
 </html>

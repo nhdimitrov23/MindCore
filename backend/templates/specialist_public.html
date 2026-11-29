@@ -3,11 +3,8 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <a href="{{ url_for('slots.specialist_catalog') }}">Към каталога</a>
-      </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
+        <p><a href="{{ url_for('slots.specialist_catalog') }}">Към каталога</a></p>
         <h1>{{ specialist.display_name|specialist_display_name(specialist.id) }}</h1>
         <p>Профил, одобрен от екипа на Dead Air</p>
       </div>

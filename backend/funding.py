@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from psycopg.rows import dict_row
 from pydantic import UUID4, BaseModel, StringConstraints, ValidationError, field_validator
 
@@ -13,6 +13,7 @@ from backend import auth, db
 routes = Blueprint("funding", __name__, url_prefix="/sponsor/funding")
 public_routes = Blueprint("public_funding", __name__)
 MAX_BALANCE_CENTS = 2**31 - 1
+DONATION_SESSION_KEY = "donation_checkout_ids"
 
 
 class AmountFields(BaseModel):
@@ -83,6 +84,78 @@ def lock_sponsor_fund(connection, sponsor_id):
     return fund
 
 
+def start_contribution(connection, fund_id, fields):
+    inserted = connection.execute(
+        """
+        INSERT INTO sponsor_contributions (id, fund_id, amount_cents)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (id) DO NOTHING RETURNING id
+        """,
+        (fields.contribution_id, fund_id, fields.amount_cents),
+    ).fetchone()
+    if inserted is None and connection.execute(
+        "SELECT 1 FROM sponsor_contributions WHERE id = %s AND fund_id = %s",
+        (fields.contribution_id, fund_id),
+    ).fetchone() is None:
+        abort(404)
+
+
+def resolve_contribution(connection, contribution_id, fund, *, public_donation=False):
+    """Return false when crediting this pending contribution would overflow the fund."""
+    fund_id, balance = fund
+    pending = connection.execute(
+        "SELECT status, amount_cents FROM sponsor_contributions WHERE id = %s AND fund_id = %s",
+        (contribution_id, fund_id),
+    ).fetchone()
+    if pending is None:
+        abort(404)
+    if pending[0] != "pending":
+        return True
+
+    try:
+        fields = CheckoutFields.model_validate(request.form.to_dict())
+    except ValidationError:
+        abort(400)
+    if fields.outcome == "credited":
+        balance_after = balance + pending[1]
+        total_after = balance_after
+        if public_donation:
+            credited_total, = connection.execute(
+                """
+                SELECT COALESCE(sum(amount_cents), 0) FROM sponsor_contributions
+                WHERE fund_id = %s AND status = 'credited'
+                """,
+                (fund_id,),
+            ).fetchone()
+            total_after = credited_total + pending[1]
+        if max(balance_after, total_after) > MAX_BALANCE_CENTS:
+            return False
+        connection.execute(
+            "UPDATE sponsor_funds SET balance_cents = %s WHERE id = %s",
+            (balance_after, fund_id),
+        )
+    connection.execute(
+        "UPDATE sponsor_contributions SET status = %s, resolved_at = now() WHERE id = %s",
+        (fields.outcome, contribution_id),
+    )
+    return True
+
+
+def read_contribution(connection, contribution_id, sponsor_id=None):
+    with connection.cursor(row_factory=dict_row) as cursor:
+        contribution = cursor.execute(
+            """
+            SELECT c.id, c.amount_cents, c.status, c.created_at, c.resolved_at, f.balance_cents
+            FROM sponsor_contributions AS c JOIN sponsor_funds AS f ON f.id = c.fund_id
+            WHERE c.id = %s AND f.sponsor_id IS NOT DISTINCT FROM %s
+            """,
+            (contribution_id, sponsor_id),
+        ).fetchone()
+    if contribution is None:
+        abort(404)
+    return contribution
+
+
 @routes.route("/new", methods=["GET", "POST"])
 def new_contribution():
     account = auth.require_role("sponsor")
@@ -101,22 +174,7 @@ def new_contribution():
                 )
             else:
                 fund_id, _ = lock_sponsor_fund(connection, account.id)
-                inserted = connection.execute(
-                    """
-                    INSERT INTO sponsor_contributions (id, fund_id, amount_cents)
-                    VALUES (%s, %s, %s)
-                    ON CONFLICT (id) DO NOTHING
-                    RETURNING id
-                    """,
-                    (fields.contribution_id, fund_id, fields.amount_cents),
-                ).fetchone()
-                if inserted is None:
-                    existing = connection.execute(
-                        "SELECT id FROM sponsor_contributions WHERE id = %s AND fund_id = %s",
-                        (fields.contribution_id, fund_id),
-                    ).fetchone()
-                    if existing is None:
-                        abort(404)
+                start_contribution(connection, fund_id, fields)
                 return redirect(
                     url_for(".checkout", contribution_id=fields.contribution_id, lang=language), code=303
                 )
@@ -146,49 +204,14 @@ def checkout(contribution_id):
 
     with db.connect() as connection:
         if request.method == "POST":
-            fund_id, balance_before = lock_sponsor_fund(connection, account.id)
-            pending = connection.execute(
-                "SELECT status, amount_cents FROM sponsor_contributions WHERE id = %s AND fund_id = %s",
-                (contribution_id, fund_id),
-            ).fetchone()
-            if pending is None:
-                abort(404)
-
-            if pending[0] == "pending":
-                try:
-                    fields = CheckoutFields.model_validate(request.form.to_dict())
-                except ValidationError:
-                    abort(400)
-                balance_after = balance_before + pending[1]
-                if fields.outcome == "credited" and balance_after > MAX_BALANCE_CENTS:
-                    error = "This contribution would exceed the demo fund limit." if language == "en" else (
-                        "Тази вноска надвишава лимита на демонстрационния фонд."
-                    )
-                else:
-                    if fields.outcome == "credited":
-                        connection.execute(
-                            "UPDATE sponsor_funds SET balance_cents = %s WHERE id = %s",
-                            (balance_after, fund_id),
-                        )
-                    connection.execute(
-                        "UPDATE sponsor_contributions SET status = %s, resolved_at = now() WHERE id = %s",
-                        (fields.outcome, contribution_id),
-                    )
-
-            if error is None:
+            fund = lock_sponsor_fund(connection, account.id)
+            if resolve_contribution(connection, contribution_id, fund):
                 return redirect(url_for(".checkout", contribution_id=contribution_id, lang=language), code=303)
+            error = "This contribution would exceed the demo fund limit." if language == "en" else (
+                "Тази вноска надвишава лимита на демонстрационния фонд."
+            )
 
-        with connection.cursor(row_factory=dict_row) as cursor:
-            contribution = cursor.execute(
-                """
-                SELECT c.id, c.amount_cents, c.status, c.created_at, c.resolved_at, f.balance_cents
-                FROM sponsor_contributions AS c JOIN sponsor_funds AS f ON f.id = c.fund_id
-                WHERE c.id = %s AND f.sponsor_id = %s
-                """,
-                (contribution_id, account.id),
-            ).fetchone()
-        if contribution is None:
-            abort(404)
+        contribution = read_contribution(connection, contribution_id, account.id)
 
     return render_template(
         "funding_checkout.html",
@@ -242,12 +265,18 @@ def contact():
     ), 400 if error else 200
 
 
+def lock_public_fund(connection):
+    return connection.execute(
+        "SELECT id, balance_cents FROM sponsor_funds WHERE sponsor_id IS NULL FOR UPDATE"
+    ).fetchone()
+
+
 @public_routes.route("/donate", methods=["GET", "POST"])
 def donate():
     simulation_available = not current_app.config["PUBLIC_ORIGIN"]
     error = None
     amount = ""
-    status = 200
+    contribution_id = None
     if request.method == "POST":
         if not simulation_available:
             abort(403)
@@ -256,49 +285,38 @@ def donate():
             fields = ContributionFields.model_validate(request.form.to_dict())
         except ValidationError:
             error = "Въведете положителна сума в евро с до два знака след запетаята."
-            status = 400
         else:
+            if str(fields.contribution_id) not in session.get(DONATION_SESSION_KEY, ()):
+                abort(404)
             auth.enforce_auth_limit("donation", "public")
             with db.connect() as connection:
-                fund_id, = connection.execute(
-                    "SELECT id FROM sponsor_funds WHERE sponsor_id IS NULL FOR UPDATE"
-                ).fetchone()
-                existing = connection.execute(
-                    "SELECT fund_id FROM sponsor_contributions WHERE id = %s",
-                    (fields.contribution_id,),
-                ).fetchone()
-                if existing and existing[0] != fund_id:
-                    abort(409)
-                if existing is None:
-                    total, = connection.execute(
-                        """
-                        SELECT COALESCE(sum(amount_cents), 0)
-                        FROM sponsor_contributions WHERE fund_id = %s AND status = 'credited'
-                        """,
-                        (fund_id,),
-                    ).fetchone()
-                    if total + fields.amount_cents > MAX_BALANCE_CENTS:
-                        error = "Тази вноска надвишава лимита на примерния фонд."
-                        status = 409
-                    else:
-                        inserted = connection.execute(
-                            """
-                            INSERT INTO sponsor_contributions (id, fund_id, amount_cents, status, resolved_at)
-                            VALUES (%s, %s, %s, 'credited', now())
-                            ON CONFLICT (id) DO NOTHING RETURNING id
-                            """,
-                            (fields.contribution_id, fund_id, fields.amount_cents),
-                        ).fetchone()
-                        if inserted is None:
-                            abort(409)
-                        connection.execute(
-                            "UPDATE sponsor_funds SET balance_cents = balance_cents + %s WHERE id = %s",
-                            (fields.amount_cents, fund_id),
-                        )
-            if error is None:
-                flash("Примерната вноска е добавена към общия фонд.", "donation_success")
-                return redirect(url_for(".donate"), code=303)
+                fund_id, _ = lock_public_fund(connection)
+                start_contribution(connection, fund_id, fields)
+            return redirect(url_for(".donation_checkout", contribution_id=fields.contribution_id), code=303)
+    if simulation_available:
+        contribution_id = str(uuid4())
+        session[DONATION_SESSION_KEY] = [*session.get(DONATION_SESSION_KEY, ())[-11:], contribution_id]
     return render_template(
         "community_donate.html", simulation_available=simulation_available, amount=amount,
-        contribution_id=uuid4(), error=error,
-    ), status
+        contribution_id=contribution_id, error=error,
+    ), 400 if error else 200
+
+
+@public_routes.route("/donate/<uuid:contribution_id>", methods=["GET", "POST"])
+def donation_checkout(contribution_id):
+    if current_app.config["PUBLIC_ORIGIN"] or str(contribution_id) not in session.get(DONATION_SESSION_KEY, ()):
+        abort(404)
+
+    error = None
+    with db.connect() as connection:
+        if request.method == "POST":
+            fund = lock_public_fund(connection)
+            if resolve_contribution(connection, contribution_id, fund, public_donation=True):
+                return redirect(url_for(".donation_checkout", contribution_id=contribution_id), code=303)
+            error = "Тази вноска надвишава лимита на примерния фонд."
+
+        contribution = read_contribution(connection, contribution_id)
+
+    return render_template(
+        "funding_checkout.html", language="bg", public_donation=True, contribution=contribution, error=error,
+    ), 409 if error else 200

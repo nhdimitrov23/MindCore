@@ -46,7 +46,7 @@ class AccountSettingsTests(DatabaseTestCase):
         primary, other = app.test_client(), app.test_client()
         guest_page = primary.get("/").get_data(as_text=True)
         self.assertIn('href="/login"', guest_page)
-        self.assertNotIn("home-profile-link", guest_page)
+        self.assertNotIn('href="/account"', guest_page)
         self.assertEqual(self.login(primary, email).status_code, 303)
         self.assertEqual(self.login(other, email).status_code, 303)
         nav = primary.get("/").get_data(as_text=True).split("</nav>")[0]

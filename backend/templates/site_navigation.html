@@ -1,0 +1,45 @@
+{% set viewer = navigation_account if navigation_account is defined else current_account() %}
+<header class="site-header">
+  <nav class="site-navigation" aria-label="Основна навигация" lang="bg" data-site-navigation>
+    <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+    <div class="site-links">
+      <a href="{{ url_for('how_it_works') }}">Как работи</a>
+      <a href="{{ url_for('slots.specialist_catalog') }}">Каталог</a>
+      <a href="{{ url_for('public_funding.donate') }}">Дарете</a>
+      <a href="{{ url_for('public_funding.contact') }}">Партньорства</a>
+      <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>
+      {% if viewer %}
+        {% if viewer.role == 'admin' %}
+          <a href="{{ url_for('admin.dashboard') }}">Администрация</a>
+          <a href="{{ url_for('checkout.admin_offers') }}">Ваучери и пакети</a>
+        {% elif viewer.role == 'sponsor' %}
+          <a href="{{ url_for('slots.sponsor_dashboard') }}">Спонсорско табло</a>
+        {% else %}
+          <a href="{{ url_for('slots.dashboard') }}">Моето табло</a>
+          {% if viewer.role == 'person' or viewer.status == 'active' %}
+            <a href="{{ url_for('scheduling.index') }}">Заявки за час</a>
+            <a href="{{ url_for('matching.index') }}">Анонимни заявки</a>
+            <a href="{{ url_for('community.chat_list') }}">Съобщения</a>
+          {% endif %}
+          {% if viewer.role == 'person' %}
+            <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+    <div class="site-account">
+      {% if viewer %}
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="site-signout" type="submit">Изход</button>
+        </form>
+        {% if viewer.role in ('person', 'specialist') %}
+          <a class="site-profile" href="{{ url_for('auth.account') }}">Моят профил</a>
+        {% endif %}
+      {% else %}
+        <a href="{{ url_for('auth.login') }}">Вход</a>
+        <a class="site-profile" href="{{ url_for('auth.signup') }}">Регистрация</a>
+      {% endif %}
+    </div>
+  </nav>
+</header>

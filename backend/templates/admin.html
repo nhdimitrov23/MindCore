@@ -21,14 +21,6 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <form method="post" action="{{ url_for('auth.logout') }}" data-pending-message="Излизане…">
-          {{ csrf() }}
-          <button class="action action-secondary" type="submit">Изход</button>
-          <span class="form-status" role="status"></span>
-        </form>
-      </header>
 
       <div id="main-content" class="workspace-intro" tabindex="-1">
         <h1>Администраторски панел</h1>

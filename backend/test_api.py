@@ -1,3 +1,4 @@
+import re
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +27,24 @@ class AppTests(unittest.TestCase):
         self.assertIn('href="/signup"', page)
         self.assertIn('href="/login"', page)
         self.assertNotIn("демо", page.lower())
+
+    def test_shared_navigation_stays_consistent_and_profile_is_last(self):
+        def navigation(url):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            return re.search(r'<nav[^>]*data-site-navigation[^>]*>(.*?)</nav>', response.get_data(as_text=True), re.S)[1]
+
+        for viewer in (None, auth.Account(5, "Демо участник", "person")):
+            with self.subTest(viewer=viewer), patch("backend.auth.current_account", return_value=viewer):
+                home_nav = navigation("/")
+                links = re.findall(r'href="([^"]+)"', home_nav)
+                for path in ("/how-it-works", "/sessions", "/donate"):
+                    self.assertEqual(re.findall(r'href="([^"]+)"', navigation(path)), links)
+                if viewer:
+                    self.assertEqual(links[-1], "/account")
+                    self.assertIn('action="/logout"', home_nav)
+                else:
+                    self.assertEqual(links[-2:], ["/login", "/signup"])
 
     def test_flask_serves_the_homepage_stylesheet(self):
         stylesheet = "/static/site.css"

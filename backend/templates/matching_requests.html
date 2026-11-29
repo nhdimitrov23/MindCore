@@ -6,15 +6,9 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header">
-        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-        <nav class="workspace-header-actions" aria-label="Частни заявки">
-          {% if kind == 'volunteer' %}<a href="{{ url_for('matching.index') }}">Към вашата заявка</a>{% endif %}
-          <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
-        </nav>
-      </header>
 
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="matching-browse-heading">
+        {% if kind == "volunteer" %}<p><a href="{{ url_for('matching.index') }}">Към вашата заявка</a></p>{% endif %}
         <h1 id="matching-browse-heading">Частен списък със заявки</h1>
         {% if kind == 'specialist' %}
           <p>Прочетете темата и описанието. Предложете среща, ако можете да помогнете в рамките на квалификацията си.</p>

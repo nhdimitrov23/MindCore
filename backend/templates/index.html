@@ -1,19 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
   <div class="home" data-register="loud">
-    <header class="home-header home-content">
-      <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
-      <nav class="home-nav" aria-label="Основна навигация">
-        <a href="{{ url_for('how_it_works') }}">Как работи</a>
-        <a href="{{ url_for('slots.specialist_catalog') }}">Каталог на специалистите</a>
-        <a href="{{ url_for('public_funding.donate') }}">Дарете</a>
-        <a href="{{ url_for('public_funding.contact') }}">Партньорства</a>
-        <a href="{{ url_for('community.volunteer') }}">Стани доброволец</a>
-        {% if account and account.role in ('person', 'specialist') %}
-          <a class="home-profile-link" href="{{ url_for('auth.account') }}">Моят профил</a>
-        {% endif %}
-      </nav>
-    </header>
     <main id="main-content" tabindex="-1">
       <section class="home-hero home-content" aria-labelledby="hero-title">
         <h1 id="hero-title">По-достъпна психологическа подкрепа. Намерете свободен час по-бързо.</h1>

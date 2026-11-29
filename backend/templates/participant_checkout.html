@@ -9,7 +9,6 @@
 {% block body %}
   <main class="workspace" data-register="calm">
     <div class="workspace-content">
-      <header class="workspace-header"><a class="brand" href="{{ url_for('home') }}">Dead Air</a></header>
       <div id="main-content" class="workspace-intro funding-intro" tabindex="-1">
         {% if mode == "slot" %}
           <a href="{{ url_for('slots.dashboard', **filters) }}">Към свободните часове</a>
