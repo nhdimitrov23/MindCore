@@ -9,13 +9,13 @@ from backend.test_m2 import form_token
 
 class AccountSettingsTests(DatabaseTestCase):
     def make_account(self, role, status="active"):
-        email = f"{role}-{secrets.token_hex(6)}@dead-air.example"
+        email = f"{role}-{secrets.token_hex(6)}@mind-core.example"
         with db.connect() as connection:
             account_id = connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, status, password_hash)
                 SELECT %s, %s, %s, %s, password_hash FROM accounts
-                WHERE email = 'person@dead-air.example'
+                WHERE email = 'person@mind-core.example'
                 RETURNING id
                 """,
                 (email, email, role, status),
@@ -55,7 +55,7 @@ class AccountSettingsTests(DatabaseTestCase):
 
         self.assertEqual(primary.post("/account/settings/email", data={"email": email}).status_code, 400)
         self.assertEqual(self.settings(primary, "email", email=email, current_password="incorrect").status_code, 403)
-        self.assertEqual(self.settings(primary, "email", email="PERSON@dead-air.example").status_code, 409)
+        self.assertEqual(self.settings(primary, "email", email="PERSON@mind-core.example").status_code, 409)
         self.assertIn(email, primary.get("/account").get_data(as_text=True))
 
         new_email = email.replace("@", ".updated@")
@@ -86,7 +86,7 @@ class AccountSettingsTests(DatabaseTestCase):
         self.assertEqual(self.login(other, email, new_password).status_code, 303)
 
         sponsor = app.test_client()
-        self.assertEqual(self.login(sponsor, "sponsor@dead-air.example").status_code, 303)
+        self.assertEqual(self.login(sponsor, "sponsor@mind-core.example").status_code, 303)
         self.assertEqual(sponsor.post("/account/settings/close", data={
             "csrf_token": form_token(sponsor.get("/login")),
             "current_password": self.demo_password,

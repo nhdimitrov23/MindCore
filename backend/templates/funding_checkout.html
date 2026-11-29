@@ -13,7 +13,7 @@
 } %}
 {% block language %}{{ language }}{% endblock %}
 {% block skip_label %}{{ 'Skip to content' if english else 'Към съдържанието' }}{% endblock %}
-{% block title %}{{ titles[state][1 if english else 0] }} · Dead Air{% endblock %}
+{% block title %}{{ titles[state][1 if english else 0] }} · Mind Core{% endblock %}
 {% block scripts %}
   {% if state == "pending" %}
     <script src="{{ url_for('static', filename='funding_checkout.js') }}" defer></script>

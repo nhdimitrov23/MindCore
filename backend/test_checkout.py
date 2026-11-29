@@ -32,10 +32,10 @@ class ParticipantCheckoutTests(DatabaseTestCase):
                 connection.execute(
                     """
                     INSERT INTO accounts (email, display_name, role, status, password_hash)
-                    SELECT %s, %s, %s, 'active', password_hash FROM accounts WHERE email = 'person@dead-air.example'
+                    SELECT %s, %s, %s, 'active', password_hash FROM accounts WHERE email = 'person@mind-core.example'
                     ON CONFLICT (email) DO NOTHING
                     """,
-                    (f"{role}@dead-air.example", role, "admin" if role == "admin" else "person"),
+                    (f"{role}@mind-core.example", role, "admin" if role == "admin" else "person"),
                 )
             self.specialist_id = connection.execute("SELECT id FROM accounts WHERE role = 'specialist'").fetchone()[0]
         self.person = self.login("person")
@@ -47,7 +47,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
         page = client.get("/login")
         response = client.post("/login", data={
             "csrf_token": form_token(page),
-            "email": f"{handle}@dead-air.example",
+            "email": f"{handle}@mind-core.example",
             "password": self.demo_password,
         })
         self.assertEqual(response.status_code, 303)
@@ -56,7 +56,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
     def issue(self, code, kind="discount", **options):
         response = self.admin.post("/admin/checkout/promotions", data={
             "csrf_token": form_token(self.admin.get("/admin/checkout")),
-            "code": code, "kind": kind, "email": "person@dead-air.example", **options,
+            "code": code, "kind": kind, "email": "person@mind-core.example", **options,
         })
         self.assertEqual(response.status_code, 303)
 
@@ -158,7 +158,7 @@ class ParticipantCheckoutTests(DatabaseTestCase):
                 )
                 SELECT 'DRAW-OLD', id, 'discount', 'session', 25, 'sponsor', now() + interval '1 day',
                        '2020-01-06', 600
-                FROM accounts WHERE email = 'person@dead-air.example'
+                FROM accounts WHERE email = 'person@mind-core.example'
                 """
             )
         self.assertIn("DRAW-OLD", self.person.get("/checkout/courses").get_data(as_text=True))

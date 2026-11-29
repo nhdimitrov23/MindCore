@@ -2,7 +2,7 @@
 {% set map_view = show_map and profile != 'volunteer' %}
 {% set directory_endpoint = 'slots.therapist_map' if map_view else 'slots.specialist_catalog' %}
 {% set heading = 'Доброволци' if profile == 'volunteer' else ('Карта на специалистите в Бургас' if map_view else 'Каталог на специалистите в Бургас') %}
-{% block title %}{{ heading }} · Dead Air{% endblock %}
+{% block title %}{{ heading }} · Mind Core{% endblock %}
 {% block scripts %}
   {% if map_view %}
   <script src="{{ url_for('static', filename='street_map.js') }}" defer></script>

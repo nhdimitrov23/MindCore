@@ -28,8 +28,8 @@ class MilestoneThreeTests(DatabaseTestCase):
             connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, status, password_hash)
-                SELECT 'other-person@dead-air.example', 'Друг участник', role, status, password_hash
-                FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT 'other-person@mind-core.example', 'Друг участник', role, status, password_hash
+                FROM accounts WHERE email = 'person@mind-core.example'
                 ON CONFLICT (email) DO NOTHING
                 """
             )
@@ -40,7 +40,7 @@ class MilestoneThreeTests(DatabaseTestCase):
                     SELECT %s, id, 'voucher', 'session', 100, 'sponsor', now() + interval '1 day'
                     FROM accounts WHERE email = %s ON CONFLICT (code) DO NOTHING
                     """,
-                    (code, f"{email}@dead-air.example"),
+                    (code, f"{email}@mind-core.example"),
                 )
         self.start = (datetime.now(UTC) + timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
 
@@ -49,7 +49,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         response = client.post(
             "/login",
             data={
-                "email": f"{role}@dead-air.example",
+                "email": f"{role}@mind-core.example",
                 "password": self.demo_password,
                 "csrf_token": form_token(client.get("/login")),
             },
@@ -65,7 +65,7 @@ class MilestoneThreeTests(DatabaseTestCase):
                 return connection.execute(
                     """
                     INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
-                    SELECT id, %s, %s, 'sponsored' FROM accounts WHERE email = 'specialist@dead-air.example'
+                    SELECT id, %s, %s, 'sponsored' FROM accounts WHERE email = 'specialist@mind-core.example'
                     RETURNING id
                     """,
                     (start, start + timedelta(hours=1)),
@@ -167,7 +167,7 @@ class MilestoneThreeTests(DatabaseTestCase):
         self.assertRegex(summary, r"<dt>Наличност във фонда</dt>\s*<dd>360 €</dd>")
         self.assertRegex(summary, r"<dt>Финансирани резервации</dt>\s*<dd>1</dd>")
         self.assertNotIn("Участник", summary)
-        self.assertNotIn("person@dead-air.example", summary)
+        self.assertNotIn("person@mind-core.example", summary)
         self.assertEqual(self.reserve(sponsor, slot_id).status_code, 403)
 
     def test_month_picker_only_lists_slots_after_a_date_is_selected(self):
@@ -260,7 +260,7 @@ class MilestoneThreeTests(DatabaseTestCase):
                 SELECT %s, %s, role, password_hash FROM accounts WHERE email = %s
                 RETURNING id
                 """,
-                ("other-sponsor@dead-air.example", "Втори демо спонсор", db.DEMO_SPONSOR_EMAIL),
+                ("other-sponsor@mind-core.example", "Втори демо спонсор", db.DEMO_SPONSOR_EMAIL),
             ).fetchone()[0]
             connection.execute(
                 "INSERT INTO sponsor_funds (sponsor_id, balance_cents) VALUES (%s, 12400)",
@@ -278,7 +278,7 @@ class MilestoneThreeTests(DatabaseTestCase):
     def test_map_only_lists_active_therapists_and_links_to_their_availability(self):
         with db.connect() as connection:
             specialist_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = %s", ("specialist@dead-air.example",)
+                "SELECT id FROM accounts WHERE email = %s", ("specialist@mind-core.example",)
             ).fetchone()[0]
             connection.execute(
                 """
@@ -294,7 +294,7 @@ class MilestoneThreeTests(DatabaseTestCase):
             page = response.get_data(as_text=True)
             self.assertIn("Примерен кабинет", page)
             self.assertIn(f"/slots?specialist={specialist_id}", page)
-            self.assertNotIn("specialist@dead-air.example", page)
+            self.assertNotIn("specialist@mind-core.example", page)
             self.assertEqual(
                 guest.get(f"/slots?specialist={specialist_id}").location,
                 f"/login?specialist={specialist_id}",
@@ -311,8 +311,8 @@ class MilestoneThreeTests(DatabaseTestCase):
         with db.connect() as connection:
             connection.execute("UPDATE sponsor_funds SET balance_cents = 1500 WHERE sponsor_id IS NOT NULL")
             for email, amount, status in (
-                ("extra-sponsor@dead-air.example", 2500, "active"),
-                ("disabled-sponsor@dead-air.example", 9000, "disabled"),
+                ("extra-sponsor@mind-core.example", 2500, "active"),
+                ("disabled-sponsor@mind-core.example", 9000, "disabled"),
             ):
                 sponsor_id = connection.execute(
                     """
@@ -377,7 +377,7 @@ class MilestoneThreeTests(DatabaseTestCase):
             alternate_id = connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, password_hash)
-                SELECT 'alternate@dead-air.example', 'Друг терапевт', role, password_hash
+                SELECT 'alternate@mind-core.example', 'Друг терапевт', role, password_hash
                 FROM accounts WHERE id = %s RETURNING id
                 """,
                 (first_specialist,),

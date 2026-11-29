@@ -1,12 +1,14 @@
 ## Current product revision
 
-- Apply migrations 022 through 024 before starting this revision. Bookings store the approved office shown at checkout. For older bookings we recover addresses from earlier approved reviews and ask the participant to confirm the location where history is missing. The booking history query now has a participant index.
+- The app is now Mind Core. Before starting an existing installation, follow the [database upgrade in the README](../README.md#upgrade-an-existing-local-postgresql-volume). Migration 025 updates the seeded demo sign-in addresses in place. Sign in again after upgrading and use the new addresses for the demo.
+- Verified 97 tests, Compose configuration, Flask health, and desktop and mobile Firefox rendering on Fedora. Tested a fresh PostgreSQL 18.7 database and upgraded a seeded previous-release database using Podman. The upgrade preserved the funded booking, ledger, account IDs, and balances. All three seeded accounts signed in with their existing passwords.
+- Apply pending migrations before starting this revision. Bookings store the approved office shown at checkout. For older bookings we recover addresses from earlier approved reviews and ask the participant to confirm the location where history is missing. The booking history query now has a participant index.
 - Admin removal and specialist self-closure check for unused packages. Resolve unused visits through the specialist removal form in the admin panel after any active bookings are resolved. The participant receipt records the prorated simulated refund and the original sponsors or common fund recover their share. The same admin action can resolve unused visits linked to an already disabled specialist.
 - A local public donation stays with the browser across sign-in and form reloads. An unused first-session voucher releases its hold after an uncancelled appointment has started.
 
 - Signup, profile editing and discovery use Burgas as the only service area. The catalogue, map and new booking paths exclude specialists with an explicitly non-local profile. Approved public names appear in the booking menu. Legacy generic labels fall back to a profile number until a name is approved.
 
-- The BURZUM homepage highlights lower-cost routes and faster access to available slots. The public catalogue links profiles to bookable hours, with office mapping available in a separate view. The session prices page links directly to first-session vouchers and course discounts.
+- The Mind Core homepage highlights lower-cost routes and faster access to available slots. The public catalogue links profiles to bookable hours, with office mapping available in a separate view. The session prices page links directly to first-session vouchers and course discounts.
 - Participants can request private affordability support for a first session or a course. The team approves requests against an available simulated pool. Standard and reduced sessions are €40 and €20. The first-session voucher is the only reason for the €1 fee, including when a session is donated.
 - Participants can choose a therapy topic and share a short fictional description with approved specialists under a random request number. They can review a profile before accepting or declining an offer. Closing the request removes the description. Existing platform-navigation requests remain available to approved volunteers. Booking chat stores messages for the two people on a reservation and refreshes on request.
 - Public donation and partnership pages share a common funding ledger and an admin-only inquiry inbox. Online processing remains simulated. In hosted mode the public donation page directs donors to the partnership form.
@@ -60,7 +62,7 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 
 ## Exact next task
 
-1. On the next computer, switch to its own clone on `main` and pull after these docs are shared. Follow the [platform setup](../README.md#2-install-and-start-docker). Place the backed-up `.env` beside `compose.yaml` and start one `db` service. Expected results are a healthy container and an app login as `dead_air_app`.
+1. On the Arch rehearsal computer, sync `main` once this revision is shared. Follow the [platform setup](../README.md#2-install-and-start-docker) and restore the private `.env`. Use the [upgrade instructions](../README.md#upgrade-an-existing-local-postgresql-volume) if the computer already has a PostgreSQL volume from the previous release. Verify that the `db` service is healthy and the app can log in as `mind_core_app`.
 2. Set up the Python environment and confirm the project’s .env includes DATABASE_URL. Migrate the database, then run `python -m backend.db seed` on a fresh volume and choose a shared demo sign-in password at the prompt. Start Flask, check `/health`, and sign in with a fictional account. The backup carries settings. The database volume, accounts, bookings, and fund are local to each computer.
 3. Use the [sponsored booking walkthrough](../README.md#try-a-sponsored-booking) and the [claims ledger](CLAIMS.md). Create a fictional admin if needed, issue a first-session voucher to an eligible participant, check the fund balance, and rehearse the €1 simulated checkout. Record a backup run with fictional accounts.
 
@@ -72,12 +74,12 @@ M6 is on `main`. This handoff rewrites the README for Docker Engine and Compose 
 ## Environment
 
 - Use Git, Python 3.14, and Docker Compose 2.23.1 or newer. On Linux use Docker Engine and the Compose CLI. On macOS and Windows use Docker Desktop. Arch verification used Python 3.14.10, Docker 29.10.1, Compose 5.8.1, PostgreSQL 18.7, and Chromium 158. See the [README](../README.md).
-- The environment variables are `POSTGRES_PASSWORD`, `DEAD_AIR_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Flask reads `DATABASE_URL` from the project’s `.env`. Export it in the terminal only to override the file. Set a local demo sign-in password when seeding new fictional accounts.
+- The environment variables are `POSTGRES_PASSWORD`, `MIND_CORE_APP_PASSWORD`, and `DATABASE_URL`. The team has backed up the private `.env` for receiving computers. Flask reads `DATABASE_URL` from the project’s `.env`. Export it in the terminal only to override the file. Set a local demo sign-in password when seeding new fictional accounts.
 - With the virtual environment active, run `python -m backend.db migrate`, `python -m backend.db seed` if the fictional accounts are missing, and `python -m unittest discover -s backend -v`. Start the app with `python -m flask --app backend.main run --host 127.0.0.1 --port 8000`.
 
 ## Git state
 
-- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The account settings work started from the synced signup and chat commit `57c643cdd39293892a76436a01b441861fe6d8a1`. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
+- Private repository `https://github.com/nhdimitrov23/liberhack.git`, branch `main`. The Mind Core rename started from the synced commit `536795d`. Compare `git rev-parse HEAD` and `git rev-parse origin/main` after saving and syncing.
 - The latest pushed demo tag is `demo-ok-1` at `327badf4842e813d990b307aa12efee19d9a4b88`. Local-only items include `.env`, passwords, the Python virtual environment, and the PostgreSQL volume.
 
 ## Demo status

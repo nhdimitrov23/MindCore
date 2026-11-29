@@ -31,24 +31,24 @@ CONTENT_SECURITY_POLICY = "; ".join((
 
 
 def configure_app(application):
-    public_origin = os.environ.get("DEAD_AIR_PUBLIC_ORIGIN", "").strip()
-    secret = os.environ.get("DEAD_AIR_SECRET_KEY", "")
+    public_origin = os.environ.get("MIND_CORE_PUBLIC_ORIGIN", "").strip()
+    secret = os.environ.get("MIND_CORE_SECRET_KEY", "")
     trusted_hosts = LOCAL_HOSTS
-    trust_proxy = os.environ.get("DEAD_AIR_TRUST_PROXY") == "1"
+    trust_proxy = os.environ.get("MIND_CORE_TRUST_PROXY") == "1"
     if public_origin:
         try:
             address = urlsplit(public_origin)
             hostname, port = address.hostname, address.port
         except ValueError:
-            raise RuntimeError("Set DEAD_AIR_PUBLIC_ORIGIN to an HTTPS origin.") from None
+            raise RuntimeError("Set MIND_CORE_PUBLIC_ORIGIN to an HTTPS origin.") from None
         if (
             address.scheme != "https" or not hostname or address.username is not None
             or address.path not in ("", "/") or address.query or address.fragment
             or any(character.isspace() for character in hostname)
         ):
-            raise RuntimeError("Set DEAD_AIR_PUBLIC_ORIGIN to an HTTPS origin.")
+            raise RuntimeError("Set MIND_CORE_PUBLIC_ORIGIN to an HTTPS origin.")
         if len(secret) < 32:
-            raise RuntimeError("Set DEAD_AIR_SECRET_KEY to a stable random secret for public use.")
+            raise RuntimeError("Set MIND_CORE_SECRET_KEY to a stable random secret for public use.")
         if os.environ.get("FLASK_DEBUG", "").lower() not in ("", "0", "false", "no"):
             raise RuntimeError("Disable Flask debug mode for public use.")
         host = f"[{hostname}]" if ":" in hostname else hostname
@@ -57,18 +57,19 @@ def configure_app(application):
         trusted_hosts = (host,)
 
     if trust_proxy and not public_origin:
-        raise RuntimeError("Set DEAD_AIR_PUBLIC_ORIGIN before enabling reverse proxy trust.")
+        raise RuntimeError("Set MIND_CORE_PUBLIC_ORIGIN before enabling reverse proxy trust.")
     if secret and len(secret) < 32:
-        raise RuntimeError("Use at least 32 characters for DEAD_AIR_SECRET_KEY.")
+        raise RuntimeError("Use at least 32 characters for MIND_CORE_SECRET_KEY.")
     if trust_proxy:
         # A single reverse proxy must overwrite these headers and be the only upstream client.
         application.wsgi_app = ProxyFix(application.wsgi_app, x_for=1, x_proto=1)
 
+    application.session_interface = auth.FormSessionInterface()
     application.config.update(
         PUBLIC_ORIGIN=public_origin,
         TRUSTED_HOSTS=trusted_hosts,
         SECRET_KEY=secret or secrets.token_bytes(32),
-        SESSION_COOKIE_NAME="dead_air_form",
+        SESSION_COOKIE_NAME="mind_core_form",
         SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SECURE=bool(public_origin),

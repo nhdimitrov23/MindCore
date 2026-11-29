@@ -19,7 +19,7 @@ class AccountTests(unittest.TestCase):
             connection.execute.return_value.fetchone.return_value = (1,)
             response = self.client.post("/signup", data={
                 "csrf_token": form_token(self.client.get("/signup")),
-                "email": "therapist@dead-air.example",
+                "email": "therapist@mind-core.example",
                 "password": "fictional-demo-password",
                 "adult_attestation": "yes",
                 "display_name": "  Демо Специалист  ",
@@ -32,12 +32,12 @@ class AccountTests(unittest.TestCase):
             for call in connection.execute.call_args_list
         ))
         parameters = connection.execute.call_args.args[1]
-        self.assertEqual(parameters[::2], ("therapist@dead-air.example", "specialist", "pending"))
+        self.assertEqual(parameters[::2], ("therapist@mind-core.example", "specialist", "pending"))
         self.assertEqual(parameters[1], "Демо Специалист")
 
     def test_signup_requires_the_attestation_for_the_selected_role(self):
         token = form_token(self.client.get("/signup"))
-        fields = {"csrf_token": token, "display_name": "Демо Име", "email": "person@dead-air.example",
+        fields = {"csrf_token": token, "display_name": "Демо Име", "email": "person@mind-core.example",
                   "password": "fictional-demo-password", "expertise": "Организация",
                   "background": "Демо опит", "availability": "weekdays"}
         with patch("backend.auth.db.connect") as connect:
@@ -51,7 +51,7 @@ class AccountTests(unittest.TestCase):
 
     def test_volunteer_signup_requires_expertise_and_stores_a_private_application(self):
         fields = {"csrf_token": form_token(self.client.get("/signup")), "role": "volunteer",
-                  "display_name": "  Демо Доброволец  ", "email": "volunteer@dead-air.example",
+                  "display_name": "  Демо Доброволец  ", "email": "volunteer@mind-core.example",
                   "password": "fictional-demo-password", "adult_attestation": "yes",
                   "background": "  Демо опит  ", "availability": "weekends"}
         with patch("backend.auth.db.connect") as connect:
@@ -149,7 +149,7 @@ class AccountTests(unittest.TestCase):
             url = "/login?day=2030-02-12&kind=sponsored&specialist=2"
             response = self.client.post(url, data={
                 "csrf_token": form_token(self.client.get(url)),
-                "email": "person@dead-air.example",
+                "email": "person@mind-core.example",
                 "password": "fictional-demo-password",
             })
         self.assertEqual((response.status_code, response.location), (

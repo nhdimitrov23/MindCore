@@ -1,4 +1,4 @@
-"""PostgreSQL connection and local database setup for Dead Air."""
+"""PostgreSQL connection and local database setup for Mind Core."""
 
 import argparse
 import getpass
@@ -11,10 +11,10 @@ import psycopg
 
 MIGRATIONS = Path(__file__).with_name("migrations")
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
-DEMO_SPONSOR_EMAIL = "sponsor@dead-air.example"
+DEMO_SPONSOR_EMAIL = "sponsor@mind-core.example"
 DEMO_ACCOUNTS = (
-    ("person@dead-air.example", "Участник", "person"),
-    ("specialist@dead-air.example", "Специалист", "specialist"),
+    ("person@mind-core.example", "Участник", "person"),
+    ("specialist@mind-core.example", "Специалист", "specialist"),
     (DEMO_SPONSOR_EMAIL, "Спонсор", "sponsor"),
 )
 DEMO_FUND_CENTS = 40_000
@@ -55,9 +55,9 @@ def connect():
                 FROM pg_catalog.pg_roles WHERE rolname = current_user
                 """
             ).fetchone()
-            if identity != ("dead_air", "dead_air_app", "dead_air_app", False):
+            if identity != ("mind_core", "mind_core_app", "mind_core_app", False):
                 raise DatabaseConfigurationError(
-                    "Use the dedicated dead_air_app role on dead_air without elevated privileges."
+                    "Use the dedicated mind_core_app role on mind_core without elevated privileges."
                 )
     except BaseException:
         connection.close()

@@ -6,11 +6,11 @@ LiberHack Edition 2 asks teams to build a working product for a real Bulgarian p
 
 ## Case and audience
 
-Dead Air serves adults in Bulgaria looking for a non-urgent appointment with a mental health specialist. Bulgaria's national strategy describes fragmentation in outpatient mental health services. The Ivan Temkov Mental Health Centre appears in Burgas's public directory as a provider of consultations. Use the centre as public context. [National strategy](https://www.strategy.bg/strategy-document/download-file/437) · [Burgas municipal directory](https://www.businessmap.burgas.bg/bg/business?item=40)
+Mind Core serves adults in Bulgaria looking for a non-urgent appointment with a mental health specialist. Bulgaria's national strategy describes fragmentation in outpatient mental health services. The Ivan Temkov Mental Health Centre appears in Burgas's public directory as a provider of consultations. Use the centre as public context. [National strategy](https://www.strategy.bg/strategy-document/download-file/437) · [Burgas municipal directory](https://www.businessmap.burgas.bg/bg/business?item=40)
 
 ## Concept
 
-Dead Air coordinates available specialist time and simulated funding. A person can book one of four types of appointment. A sponsor can see the aggregate effect of a funded booking. One specialist slot becoming one funded booking is the jury demo.
+Mind Core coordinates available specialist time and simulated funding. A person can book one of four types of appointment. A sponsor can see the aggregate effect of a funded booking. One specialist slot becoming one funded booking is the jury demo.
 
 The event demo links to the real Bulgarian case evidence and uses clearly labelled fictional accounts and transactions. The team reported that the organizers accept this approach. The prototype handles booking coordination for fictional users and leaves care to the relevant provider.
 

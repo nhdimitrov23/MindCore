@@ -20,6 +20,8 @@ from flask import (
     session,
     url_for,
 )
+from flask.sessions import SecureCookieSessionInterface
+from itsdangerous import BadSignature
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -37,9 +39,10 @@ from werkzeug.exceptions import TooManyRequests
 from backend import course_refunds, db, localities
 
 routes = Blueprint("auth", __name__)
-COOKIE_NAME = "dead_air_session"
+COOKIE_NAME = "mind_core_session"
 DONATION_BROWSER_KEY = "public_donation_browser"
 LEGACY_DONATION_IDS_KEY = "donation_checkout_ids"
+DONATION_SESSION_KEYS = (DONATION_BROWSER_KEY, LEGACY_DONATION_IDS_KEY)
 SESSION_DURATION = timedelta(hours=8)
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 PROFILE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*$"
@@ -51,6 +54,29 @@ DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
 ]
 SPECIALIST_ROLE_LABELS = {"специалист", "терапевт", "specialist", "therapist", "terapevt"}
+
+
+class FormSessionInterface(SecureCookieSessionInterface):
+    def open_session(self, app, request):
+        form_session = super().open_session(app, request)
+        if form_session is None or self.get_cookie_name(app) in request.cookies:
+            return form_session
+
+        previous_cookie = request.cookies.get("dead_air_form")
+        if not previous_cookie:
+            return form_session
+        try:
+            previous_session = self.get_signing_serializer(app).loads(
+                previous_cookie, max_age=int(app.permanent_session_lifetime.total_seconds())
+            )
+        except BadSignature:
+            return form_session
+
+        # Preserve browser ownership of simulated donations and issue fresh form tokens.
+        for key in DONATION_SESSION_KEYS:
+            if key in previous_session:
+                form_session[key] = previous_session[key]
+        return form_session
 
 
 def lacks_specialist_name(value):
@@ -718,7 +744,7 @@ def update_account_settings(account, fields, digest, limit_bucket):
 def renew_form_session():
     # Anonymous donation ownership belongs to the browser across sign-in and sign-out.
     donation_state = {
-        key: session[key] for key in (DONATION_BROWSER_KEY, LEGACY_DONATION_IDS_KEY) if key in session
+        key: session[key] for key in DONATION_SESSION_KEYS if key in session
     }
     session.clear()
     session.update(donation_state)

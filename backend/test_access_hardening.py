@@ -14,10 +14,10 @@ class AccessHardeningTests(DatabaseTestCase):
         end = start + timedelta(hours=1)
         with db.connect() as connection:
             person_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = 'person@dead-air.example'"
+                "SELECT id FROM accounts WHERE email = 'person@mind-core.example'"
             ).fetchone()[0]
             specialist_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = 'specialist@dead-air.example'"
+                "SELECT id FROM accounts WHERE email = 'specialist@mind-core.example'"
             ).fetchone()[0]
             (other_person, other_specialist) = (
                 connection.execute(
@@ -29,8 +29,8 @@ class AccessHardeningTests(DatabaseTestCase):
                     (email, account_id),
                 ).fetchone()[0]
                 for email, account_id in (
-                    ("overlap-person@dead-air.example", person_id),
-                    ("overlap-specialist@dead-air.example", specialist_id),
+                    ("overlap-person@mind-core.example", person_id),
+                    ("overlap-specialist@mind-core.example", specialist_id),
                 )
             )
             first, second, adjacent = (
@@ -68,11 +68,11 @@ class AccessHardeningTests(DatabaseTestCase):
     def test_pending_schedule_conflict_explains_the_existing_request(self):
         with db.connect() as connection:
             specialist_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = 'specialist@dead-air.example'"
+                "SELECT id FROM accounts WHERE email = 'specialist@mind-core.example'"
             ).fetchone()[0]
         client = app.test_client()
         login = client.post("/login", data={
-            "email": "person@dead-air.example",
+            "email": "person@mind-core.example",
             "password": self.demo_password,
             "csrf_token": form_token(client.get("/login")),
         })

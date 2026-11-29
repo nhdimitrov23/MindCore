@@ -3,17 +3,17 @@ services:
     image: postgres:18.7
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
-      POSTGRES_DB: dead_air
-      DEAD_AIR_APP_PASSWORD: "${DEAD_AIR_APP_PASSWORD:?Set DEAD_AIR_APP_PASSWORD in .env}"
+      POSTGRES_DB: mind_core
+      MIND_CORE_APP_PASSWORD: "${MIND_CORE_APP_PASSWORD:?Set MIND_CORE_APP_PASSWORD in .env}"
     configs:
       - source: db-bootstrap
-        target: /docker-entrypoint-initdb.d/10-dead-air.sql
+        target: /docker-entrypoint-initdb.d/10-mind-core.sql
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "dead_air"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "mind_core"]
       interval: 2s
       timeout: 3s
       retries: 20
@@ -25,9 +25,9 @@ volumes:
 configs:
   db-bootstrap:
     content: |
-      \getenv app_password DEAD_AIR_APP_PASSWORD
+      \getenv app_password MIND_CORE_APP_PASSWORD
       BEGIN;
-      CREATE ROLE dead_air_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+      CREATE ROLE mind_core_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
         NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
-      ALTER DATABASE dead_air OWNER TO dead_air_app;
+      ALTER DATABASE mind_core OWNER TO mind_core_app;
       COMMIT;

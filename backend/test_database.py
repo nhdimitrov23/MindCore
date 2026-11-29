@@ -32,7 +32,7 @@ class DatabaseConfigTests(unittest.TestCase):
 class DatabaseTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        schema_name = f"dead_air_test_{uuid4().hex}"
+        schema_name = f"mind_core_test_{uuid4().hex}"
         schema = sql.Identifier(schema_name)
         with db.connect() as connection:
             connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
@@ -56,7 +56,7 @@ class DatabaseTests(DatabaseTestCase):
         self.assertEqual(signup.status_code, 200)
         self.assertIn("Навършил/а съм 18 години", signup.get_data(as_text=True))
         password = secrets.token_hex(4)
-        email = f"new-{uuid4().hex}@dead-air.example"
+        email = f"new-{uuid4().hex}@mind-core.example"
         fields = {
             "csrf_token": form_token(signup),
             "email": email.upper(),
@@ -92,7 +92,7 @@ class DatabaseTests(DatabaseTestCase):
         self.assertNotEqual(stored, password)
         self.assertTrue(db.verify_password(password, stored))
         login = client.get("/login")
-        self.assertNotIn("specialist@dead-air.example", login.get_data(as_text=True))
+        self.assertNotIn("specialist@mind-core.example", login.get_data(as_text=True))
         self.assertEqual(client.post("/login", data={
             "email": email, "password": password, "csrf_token": form_token(login),
         }).location, "/slots")
@@ -104,13 +104,13 @@ class DatabaseTests(DatabaseTestCase):
         self.assertEqual(long_signup.post("/signup", data={
             **fields,
             "csrf_token": form_token(long_signup.get("/signup")),
-            "email": f"long-{uuid4().hex}@dead-air.example",
+            "email": f"long-{uuid4().hex}@mind-core.example",
             "password": longer_password,
         }).status_code, 303)
 
     def test_participant_signup_uses_burgas_without_asking_for_a_city(self):
         client = app.test_client()
-        email = f"city-{uuid4().hex}@dead-air.example"
+        email = f"city-{uuid4().hex}@mind-core.example"
         password = secrets.token_urlsafe(12)
         fields = {
             "csrf_token": form_token(client.get("/signup")),
@@ -147,7 +147,7 @@ class DatabaseTests(DatabaseTestCase):
         dsn = make_conninfo(os.environ["DATABASE_URL"], dbname="postgres")
         with (
             patch.dict(os.environ, DATABASE_URL=dsn),
-            self.assertRaisesRegex(ValueError, "dedicated dead_air_app role on dead_air"),
+            self.assertRaisesRegex(ValueError, "dedicated mind_core_app role on mind_core"),
             db.connect(),
         ):
             pass
@@ -162,8 +162,8 @@ class DatabaseTests(DatabaseTestCase):
                     """
                     SELECT email, role, password_hash FROM accounts
                     WHERE email IN (
-                        'person@dead-air.example', 'specialist@dead-air.example',
-                        'sponsor@dead-air.example'
+                        'person@mind-core.example', 'specialist@mind-core.example',
+                        'sponsor@mind-core.example'
                     )
                     ORDER BY role
                     """
@@ -172,7 +172,7 @@ class DatabaseTests(DatabaseTestCase):
                     """
                     SELECT fund.id, fund.balance_cents FROM sponsor_funds AS fund
                     JOIN accounts ON accounts.id = fund.sponsor_id
-                    WHERE accounts.email = 'sponsor@dead-air.example'
+                    WHERE accounts.email = 'sponsor@mind-core.example'
                     """
                 ).fetchall()
             return migrations, accounts, funds
@@ -198,13 +198,13 @@ class DatabaseTests(DatabaseTestCase):
                 """
                 INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
                 SELECT id, now(), now() + interval '1 hour', 'sponsored'
-                FROM accounts WHERE email = 'specialist@dead-air.example'
+                FROM accounts WHERE email = 'specialist@mind-core.example'
                 RETURNING id
                 """
             ).fetchone()[0]
             book = """
                 INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
-                SELECT %s, id, 100, 4000 FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT %s, id, 100, 4000 FROM accounts WHERE email = 'person@mind-core.example'
             """
             connection.execute(book, (slot_id,))
             with self.assertRaises(UniqueViolation) as error, connection.transaction():
@@ -219,7 +219,7 @@ class DatabaseTests(DatabaseTestCase):
             response = client.post(
                 "/login",
                 data={
-                    "email": f"{role}@dead-air.example",
+                    "email": f"{role}@mind-core.example",
                     "password": self.demo_password,
                     "csrf_token": form_token(client.get("/login")),
                 },
@@ -255,9 +255,9 @@ class DatabaseTests(DatabaseTestCase):
             self.assertEqual(response.status_code, 303)
             return client
 
-        specialist = login("specialist@dead-air.example")
-        person = login("person@dead-air.example")
-        sponsor = login("sponsor@dead-air.example")
+        specialist = login("specialist@mind-core.example")
+        person = login("person@mind-core.example")
+        sponsor = login("sponsor@mind-core.example")
         self.assertIn("Спонсорство", sponsor.get("/slots").get_data(as_text=True))
         sponsor_fields = {"csrf_token": form_token(sponsor.get("/slots"))}
         self.assertEqual(sponsor.post("/slots", data=sponsor_fields).status_code, 403)
@@ -279,7 +279,7 @@ class DatabaseTests(DatabaseTestCase):
         path = f"/slots/{slot_id}/reserve"
         self.assertIn(f"/checkout/slots/{slot_id}", dashboard.get_data(as_text=True))
         reserve = {"csrf_token": form_token(dashboard)}
-        competitor = login("person@dead-air.example")
+        competitor = login("person@mind-core.example")
         checkout_path = person.post(path, data=reserve).location
         self.assertEqual(checkout_path, f"/checkout/slots/{slot_id}")
         _, first_quote = prepare_checkout(person, checkout_path)
@@ -302,7 +302,7 @@ class DatabaseTests(DatabaseTestCase):
                 """,
                 (slot_id,),
             ).fetchall()
-            self.assertEqual(booking, [("person@dead-air.example", 4000, 4000)])
+            self.assertEqual(booking, [("person@mind-core.example", 4000, 4000)])
         self.assertEqual(person.post("/logout", data=reserve).status_code, 303)
         self.assertEqual(person.get("/slots").location, "/login")
         with db.connect() as connection:

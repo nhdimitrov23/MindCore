@@ -11,7 +11,7 @@ class AuditRegressionTests(DatabaseTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        db.create_admin("audit-admin@dead-air.example", cls.demo_password)
+        db.create_admin("audit-admin@mind-core.example", cls.demo_password)
 
     def login(self, email):
         client = app.test_client()
@@ -22,12 +22,12 @@ class AuditRegressionTests(DatabaseTestCase):
         return client
 
     def account(self, role, name):
-        email = f"{name}@dead-air.example"
+        email = f"{name}@mind-core.example"
         with db.connect() as connection:
             account_id, = connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, password_hash)
-                SELECT %s, %s, %s, password_hash FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT %s, %s, %s, password_hash FROM accounts WHERE email = 'person@mind-core.example'
                 RETURNING id
                 """,
                 (email, "Рая Демо" if role == "specialist" else "Алекс Демо", role),
@@ -106,7 +106,7 @@ class AuditRegressionTests(DatabaseTestCase):
         return code
 
     def test_booking_address_survives_a_move_and_stale_quotes_require_review(self):
-        admin = self.login("audit-admin@dead-air.example")
+        admin = self.login("audit-admin@mind-core.example")
         specialist_id, specialist = self.account("specialist", "address-specialist")
         _, person = self.account("person", "address-person")
         self.approve_office(admin, specialist, specialist_id, "Демо адрес А", "Демо вход А")
@@ -137,7 +137,7 @@ class AuditRegressionTests(DatabaseTestCase):
         self.assertIn("Демо адрес Б", person.get(second_receipt).get_data(as_text=True))
 
     def test_voucher_hold_survives_a_cancelled_booking_but_releases_when_another_begins(self):
-        admin = self.login("audit-admin@dead-air.example")
+        admin = self.login("audit-admin@mind-core.example")
         specialist_id, specialist = self.account("specialist", "hold-specialist")
         person_id, person = self.account("person", "hold-person")
         self.approve_support(admin, person, person_id, "first_session", "1")
@@ -159,7 +159,7 @@ class AuditRegressionTests(DatabaseTestCase):
         self.assertIn("Неприложим", person.get("/checkout/courses").get_data(as_text=True))
 
     def test_withdrawal_requires_explicit_resolution_and_returns_unused_package_shares_once(self):
-        admin = self.login("audit-admin@dead-air.example")
+        admin = self.login("audit-admin@mind-core.example")
         specialist_id, specialist = self.account("specialist", "refund-specialist")
         person_id, person = self.account("person", "refund-person")
         published = self.post(

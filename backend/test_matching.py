@@ -26,7 +26,7 @@ class MatchingDatabaseTests(DatabaseTestCase):
     def login(self, local_part):
         client = app.test_client()
         response = client.post("/login", data={
-            "email": f"{local_part}@dead-air.example",
+            "email": f"{local_part}@mind-core.example",
             "password": self.demo_password,
             "csrf_token": form_token(client.get("/login")),
         })
@@ -41,7 +41,7 @@ class MatchingDatabaseTests(DatabaseTestCase):
             connection.execute(
                 """
                 INSERT INTO matching_requests (id, owner_id, topic)
-                SELECT %s, id, %s FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT %s, id, %s FROM accounts WHERE email = 'person@mind-core.example'
                 """,
                 (uuid4(), topic),
             )
@@ -53,27 +53,27 @@ class MatchingDatabaseTests(DatabaseTestCase):
                     """
                     INSERT INTO accounts (email, display_name, role, password_hash)
                     SELECT %s, 'Личен демо профил', role, password_hash
-                    FROM accounts WHERE email = 'person@dead-air.example'
+                    FROM accounts WHERE email = 'person@mind-core.example'
                     ON CONFLICT (email) DO NOTHING
                     """,
-                    (f"{local_part}@dead-air.example",),
+                    (f"{local_part}@mind-core.example",),
                 )
             connection.execute(
                 """
                 UPDATE accounts SET display_name = 'Скрито име на участника'
-                WHERE email = 'person@dead-air.example'
+                WHERE email = 'person@mind-core.example'
                 """
             )
             connection.execute(
                 """
                 INSERT INTO volunteer_applications (account_id, full_name, expertise, background, availability, status)
                 SELECT id, 'Демо Доброволец', 'Ориентиране в платформата', 'Демо опит', 'flexible', 'approved'
-                FROM accounts WHERE email = 'helper@dead-air.example'
+                FROM accounts WHERE email = 'helper@mind-core.example'
                 ON CONFLICT (account_id) DO NOTHING
                 """
             )
             specialist_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = 'specialist@dead-air.example'"
+                "SELECT id FROM accounts WHERE email = 'specialist@mind-core.example'"
             ).fetchone()[0]
         return specialist_id
 
@@ -97,7 +97,7 @@ class MatchingDatabaseTests(DatabaseTestCase):
 
         directory = specialist.get(browse).get_data(as_text=True)
         offer_path = re.search(r'action="(/matching/requests/[^/]+/offers)"', directory)[1]
-        for private_value in ("Скрито име на участника", "person@dead-air.example", "Личен демо профил"):
+        for private_value in ("Скрито име на участника", "person@mind-core.example", "Личен демо профил"):
             self.assertNotIn(private_value, directory)
         self.assertEqual(self.post(other, offer_path).status_code, 403)
         self.assertEqual(self.post(helper, offer_path).status_code, 303)
@@ -164,7 +164,7 @@ class MatchingDatabaseTests(DatabaseTestCase):
         directory = specialist.get(browse).get_data(as_text=True)
         self.assertIn("Поверително демо описание. &lt;example&gt;", directory)
         self.assertNotIn("Скрито име на участника", directory)
-        self.assertNotIn("person@dead-air.example", directory)
+        self.assertNotIn("person@mind-core.example", directory)
         self.assertNotIn("Поверително демо описание.", helper.get(browse).get_data(as_text=True))
         offer_path = re.search(r'action="(/matching/requests/[^/]+/offers)"', directory)[1]
         self.assertEqual(self.post(helper, offer_path).status_code, 404)

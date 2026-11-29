@@ -20,7 +20,7 @@ class PublicFundingTests(DatabaseTestCase):
 
     def sign_in(self, client, role):
         response = client.post("/login", data={
-            "email": f"{role}@dead-air.example",
+            "email": f"{role}@mind-core.example",
             "password": self.demo_password,
             "csrf_token": form_token(client.get("/login")),
         })
@@ -77,7 +77,7 @@ class PublicFundingTests(DatabaseTestCase):
             slot_id, = connection.execute(
                 """
                 INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
-                SELECT id, %s, %s, 'standard' FROM accounts WHERE email = 'specialist@dead-air.example'
+                SELECT id, %s, %s, 'standard' FROM accounts WHERE email = 'specialist@mind-core.example'
                 RETURNING id
                 """,
                 (start, start + timedelta(hours=1)),
@@ -86,7 +86,7 @@ class PublicFundingTests(DatabaseTestCase):
                 """
                 INSERT INTO checkout_promotions (code, person_id, kind, scope, discount_percent, payer, active_until)
                 SELECT 'COMMON-FIRST', id, 'voucher', 'session', 100, 'sponsor', now() + interval '7 days'
-                FROM accounts WHERE email = 'person@dead-air.example'
+                FROM accounts WHERE email = 'person@mind-core.example'
                 """
             )
 
@@ -143,8 +143,8 @@ class PublicFundingTests(DatabaseTestCase):
             connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, password_hash)
-                SELECT 'admin@dead-air.example', 'Тестов администратор', 'admin', password_hash
-                FROM accounts WHERE email = 'sponsor@dead-air.example'
+                SELECT 'admin@mind-core.example', 'Тестов администратор', 'admin', password_hash
+                FROM accounts WHERE email = 'sponsor@mind-core.example'
                 """
             )
         url = f"/admin/partnerships/{inquiry_id}/resolve"

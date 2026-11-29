@@ -26,7 +26,7 @@ class SchedulingDatabaseTests(DatabaseTestCase):
     def login(self, local_part):
         client = app.test_client()
         response = client.post("/login", data={
-            "email": f"{local_part}@dead-air.example",
+            "email": f"{local_part}@mind-core.example",
             "password": self.demo_password,
             "csrf_token": form_token(client.get("/login")),
         })
@@ -37,12 +37,12 @@ class SchedulingDatabaseTests(DatabaseTestCase):
         start = (datetime.now(UTC) + timedelta(days=2)).replace(second=0, microsecond=0)
         with db.connect() as connection:
             specialist_id = connection.execute(
-                "SELECT id FROM accounts WHERE email = 'specialist@dead-air.example'"
+                "SELECT id FROM accounts WHERE email = 'specialist@mind-core.example'"
             ).fetchone()[0]
             other_specialist = connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, password_hash)
-                SELECT 'other-specialist@dead-air.example', 'Тест терапевт', role, password_hash
+                SELECT 'other-specialist@mind-core.example', 'Тест терапевт', role, password_hash
                 FROM accounts WHERE id = %s RETURNING id
                 """,
                 (specialist_id,),

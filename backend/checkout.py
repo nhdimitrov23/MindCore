@@ -227,7 +227,7 @@ def calculate_price(cursor, person_id, mode, item, selection):
         if selection.voucher:
             offer = promotion(cursor, person_id, selection.voucher, "voucher", "session", specialist_id)
             if not support.can_book_first_session(cursor, person_id):
-                raise CheckoutUnavailable("Ваучерът е само за първа резервация в Dead Air.")
+                raise CheckoutUnavailable("Ваучерът е само за първа резервация в Mind Core.")
             return Price(base, 0, payout, fee=VOUCHER_FEE, sponsor=payout, promotion_id=offer["id"])
         if item["kind"] in VOUCHER_ONLY_KINDS:
             raise CheckoutUnavailable("За този час е необходим ваучер за първа среща.")
@@ -327,7 +327,7 @@ def request_support():
                 if slots.has_first_session_voucher(connection, person.id):
                     raise CheckoutUnavailable("Вече имате валиден ваучер за първа среща.")
                 if not support.can_book_first_session(cursor, person.id):
-                    raise CheckoutUnavailable("Ваучерът е само за първа резервация в Dead Air.")
+                    raise CheckoutUnavailable("Ваучерът е само за първа резервация в Mind Core.")
                 if fields.budget_cents < VOUCHER_FEE:
                     raise ValueError("С ваучер за първа среща ще дължите 1 €.")
                 if fields.budget_cents >= slots.BOOKING_TYPES["standard"].person_cents:

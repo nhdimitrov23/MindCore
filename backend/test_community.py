@@ -36,7 +36,7 @@ class CommunityDatabaseTests(DatabaseTestCase):
     def login(self, local_part):
         client = app.test_client()
         response = client.post("/login", data={
-            "email": f"{local_part}@dead-air.example",
+            "email": f"{local_part}@mind-core.example",
             "password": self.demo_password,
             "csrf_token": form_token(client.get("/login")),
         })
@@ -48,22 +48,22 @@ class CommunityDatabaseTests(DatabaseTestCase):
             connection.execute(
                 """
                 INSERT INTO accounts (email, display_name, role, password_hash)
-                SELECT 'other-person@dead-air.example', 'Друг демо участник', role, password_hash
-                FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT 'other-person@mind-core.example', 'Друг демо участник', role, password_hash
+                FROM accounts WHERE email = 'person@mind-core.example'
                 """
             )
             slot_id = connection.execute(
                 """
                 INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
                 SELECT id, now() + interval '1 day', now() + interval '25 hours', 'standard'
-                FROM accounts WHERE email = 'specialist@dead-air.example'
+                FROM accounts WHERE email = 'specialist@mind-core.example'
                 RETURNING id
                 """
             ).fetchone()[0]
             booking_id = connection.execute(
                 """
                 INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
-                SELECT %s, id, 4000, 4000 FROM accounts WHERE email = 'person@dead-air.example'
+                SELECT %s, id, 4000, 4000 FROM accounts WHERE email = 'person@mind-core.example'
                 RETURNING id
                 """,
                 (slot_id,),
@@ -98,7 +98,7 @@ class CommunityDatabaseTests(DatabaseTestCase):
                 WHERE message.booking_id = %s
                 """,
                 (booking_id,),
-            ).fetchall(), [("person@dead-air.example", body)])
+            ).fetchall(), [("person@mind-core.example", body)])
 
         self.assertIn('class="chat-message chat-message--incoming"', shared)
         self.assertIn("<time datetime=", shared)

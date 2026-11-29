@@ -99,7 +99,7 @@ class SponsorFundingTests(DatabaseTestCase):
             self.assertEqual(invalid.status_code, 400)
         checkout = sponsor.post("/sponsor/funding/new?lang=en", data=fields).location
 
-        second_email = "other-sponsor@dead-air.example"
+        second_email = "other-sponsor@mind-core.example"
         with db.connect() as connection:
             sponsor_id = connection.execute(
                 """
@@ -118,5 +118,5 @@ class SponsorFundingTests(DatabaseTestCase):
             "outcome": "credited",
             "csrf_token": form_token(other.get("/sponsor")),
         }).status_code, 404)
-        self.assertEqual(self.login("person@dead-air.example").get(checkout).status_code, 403)
+        self.assertEqual(self.login("person@mind-core.example").get(checkout).status_code, 403)
         self.assertEqual(self.balance(), db.DEMO_FUND_CENTS)

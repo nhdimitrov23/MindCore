@@ -19,15 +19,15 @@ class AuthLimitTests(DatabaseTestCase):
         )
 
     def test_concurrent_sign_in_respects_the_source_and_normalized_email_limit(self):
-        variants = ["person@dead-air.example", " PERSON@dead-air.example "] * 6
+        variants = ["person@mind-core.example", " PERSON@mind-core.example "] * 6
         with patch("backend.auth.db.verify_password", return_value=False) as verify:
             with ThreadPoolExecutor(max_workers=4) as pool:
                 replies = list(pool.map(lambda email: self.sign_in(email, "192.0.2.10"), variants))
             self.assertCountEqual([reply.status_code for reply in replies], [401] * 8 + [429] * 4)
             self.assertTrue(all(reply.headers.get("Retry-After") for reply in replies if reply.status_code == 429))
             self.assertEqual(verify.call_count, 8)
-            self.assertEqual(self.sign_in("person@dead-air.example", "192.0.2.11").status_code, 401)
-            self.assertEqual(self.sign_in("specialist@dead-air.example", "192.0.2.10").status_code, 401)
+            self.assertEqual(self.sign_in("person@mind-core.example", "192.0.2.11").status_code, 401)
+            self.assertEqual(self.sign_in("specialist@mind-core.example", "192.0.2.10").status_code, 401)
 
     def test_signup_limit_expires_and_blocks_hashing_while_active(self):
         def sign_up(index):
@@ -35,7 +35,7 @@ class AuthLimitTests(DatabaseTestCase):
             token = form_token(client.get("/signup"))
             return client.post(
                 "/signup", data={
-                    "csrf_token": token, "email": f"signup-{index}@dead-air.example",
+                    "csrf_token": token, "email": f"signup-{index}@mind-core.example",
                     "password": "fixture-password", "age_confirmed": "yes", "display_name": "Демо Участник",
                 },
                 environ_overrides={"REMOTE_ADDR": "192.0.2.12"},
@@ -55,7 +55,7 @@ class AuthLimitTests(DatabaseTestCase):
 
     def test_successful_sign_ins_do_not_exhaust_the_email_limit(self):
         for _ in range(9):
-            response = self.sign_in("person@dead-air.example", "192.0.2.13", self.demo_password)
+            response = self.sign_in("person@mind-core.example", "192.0.2.13", self.demo_password)
             self.assertEqual(response.status_code, 303)
 
 
@@ -68,7 +68,7 @@ class AuthLimitErrorTests(unittest.TestCase):
             patch("backend.auth.db.hash_password", return_value=db.DUMMY_PASSWORD_HASH) as hash_password,
         ):
             response = client.post("/signup", data={
-                "csrf_token": token, "email": "new@dead-air.example",
+                "csrf_token": token, "email": "new@mind-core.example",
                 "password": "fixture-password", "age_confirmed": "yes", "display_name": "Демо Участник",
             })
         self.assertEqual(response.status_code, 503)

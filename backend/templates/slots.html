@@ -3,7 +3,7 @@
 {% set english = language == "en" %}
 {% block language %}{{ language|default("bg") }}{% endblock %}
 {% block skip_label %}{{ 'Skip to content' if english else 'Към съдържанието' }}{% endblock %}
-{% block title %}{{ 'Sponsor dashboard' if english else 'Часове' }} · Dead Air{% endblock %}
+{% block title %}{{ 'Sponsor dashboard' if english else 'Часове' }} · Mind Core{% endblock %}
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
@@ -60,7 +60,7 @@
         {% if account.role == "sponsor" %}{{ language_picker(language) }}{% endif %}
         <h1>{% if account.role == "specialist" %}Моите часове{% elif account.role == "person" %}Вашите часове{% else %}{{ 'Sponsor dashboard' if english else 'Табло на спонсора' }}{% endif %}</h1>
         {% if account.role == "person" %}
-          <p>Плащанията се симулират при потвърждение в Dead Air. Не се обработват реални пари или карти.</p>
+          <p>Плащанията се симулират при потвърждение в Mind Core. Не се обработват реални пари или карти.</p>
         {% endif %}
       </div>
       {% if request.method == "GET" %}
@@ -228,7 +228,7 @@
               </li>
             {% endfor %}
           </ul>
-          <p><a href="{{ url_for('how_it_works') }}">Как работи Dead Air</a></p>
+          <p><a href="{{ url_for('how_it_works') }}">Как работи Mind Core</a></p>
         </section>
 
       {% elif account.role == "sponsor" %}

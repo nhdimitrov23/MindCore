@@ -39,9 +39,9 @@ class MilestoneTwoTests(unittest.TestCase):
         password = secrets.token_urlsafe(18)
         with patch("backend.auth.open_session", return_value=session) as open_session:
             response = self.client.post(
-                "/login", data={"csrf_token": token, "email": " PERSON@dead-air.example ", "password": password}
+                "/login", data={"csrf_token": token, "email": " PERSON@mind-core.example ", "password": password}
             )
-        open_session.assert_called_once_with("person@dead-air.example", password, None)
+        open_session.assert_called_once_with("person@mind-core.example", password, None)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.location, "/slots")
         cookie = next(value for value in response.headers.getlist("Set-Cookie") if value.startswith(auth.COOKIE_NAME))
@@ -49,7 +49,7 @@ class MilestoneTwoTests(unittest.TestCase):
         self.assertIn("SameSite=Strict", cookie)
 
     def test_invalid_password_and_missing_csrf(self):
-        data = {"email": "person@dead-air.example", "password": secrets.token_urlsafe(18)}
+        data = {"email": "person@mind-core.example", "password": secrets.token_urlsafe(18)}
         with patch("backend.auth.open_session", return_value=None) as open_session:
             self.assertEqual(self.client.post("/login", data=data).status_code, 400)
             open_session.assert_not_called()
@@ -152,7 +152,7 @@ class MilestoneTwoTests(unittest.TestCase):
         with patch("backend.auth.open_session", side_effect=db.DatabaseConfigurationError("private detail")):
             token = form_token(self.client.get("/login"))
             response = self.client.post(
-                "/login", data={"csrf_token": token, "email": "person@dead-air.example", "password": "demo"}
+                "/login", data={"csrf_token": token, "email": "person@mind-core.example", "password": "demo"}
             )
         self.assertEqual(response.status_code, 503)
         self.assertIn("базата данни", response.get_data(as_text=True))

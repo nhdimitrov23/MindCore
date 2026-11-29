@@ -7,6 +7,7 @@ from flask import Flask
 from werkzeug.datastructures import MultiDict
 from werkzeug.routing import UUIDConverter
 
+from backend import auth
 from backend.main import app
 from backend.test_m2 import form_token
 
@@ -34,7 +35,7 @@ class RequestSecurityTests(unittest.TestCase):
 
     def test_form_checks_origin_and_requires_exactly_one_token(self):
         token = form_token(self.client.get("/login"))
-        fields = {"email": "fixture@dead-air.example", "password": "fixture-password", "csrf_token": token}
+        fields = {"email": "fixture@mind-core.example", "password": "fixture-password", "csrf_token": token}
         with patch("backend.auth.open_session", return_value=None) as open_session:
             for headers in (
                 {"Origin": "https://different.example"},
@@ -59,30 +60,48 @@ class RequestSecurityTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(self.client.get("/", base_url="http://different.example").status_code, 400)
 
+    def test_previous_form_cookie_only_restores_signed_donation_state(self):
+        serializer = app.session_interface.get_signing_serializer(app)
+        cookie_name = app.config["SESSION_COOKIE_NAME"]
+        browser_key = secrets.token_urlsafe(32)
+        previous = serializer.dumps({auth.DONATION_BROWSER_KEY: browser_key, "csrf_token": "previous-token"})
+
+        self.client.set_cookie("dead_air_form", previous + "invalid")
+        self.client.get("/login")
+        self.assertNotIn(auth.DONATION_BROWSER_KEY, serializer.loads(self.client.get_cookie(cookie_name).value))
+
+        self.client.delete_cookie(cookie_name)
+        self.client.set_cookie("dead_air_form", previous)
+        login = self.client.get("/login")
+        restored = serializer.loads(self.client.get_cookie(cookie_name).value)
+        self.assertEqual(restored[auth.DONATION_BROWSER_KEY], browser_key)
+        self.assertEqual(restored["csrf_token"], form_token(login))
+        self.assertNotEqual(restored["csrf_token"], "previous-token")
+
     def test_public_mode_enforces_https_and_secures_both_cookies(self):
         from backend.main import configure_app
 
         with (
-            patch.dict(os.environ, DEAD_AIR_PUBLIC_ORIGIN="https://dead-air.example", DEAD_AIR_SECRET_KEY=""),
+            patch.dict(os.environ, MIND_CORE_PUBLIC_ORIGIN="https://mind-core.example", MIND_CORE_SECRET_KEY=""),
             self.assertRaises(RuntimeError),
         ):
             configure_app(Flask("fixture"))
 
-        origin = "https://dead-air.example"
+        origin = "https://mind-core.example"
         config = {
             "PUBLIC_ORIGIN": origin,
             "SESSION_COOKIE_SECURE": True,
-            "TRUSTED_HOSTS": ["dead-air.example"],
+            "TRUSTED_HOSTS": ["mind-core.example"],
         }
         with patch.dict(app.config, config):
-            self.assertEqual(self.client.get("/login", base_url="http://dead-air.example").status_code, 400)
+            self.assertEqual(self.client.get("/login", base_url="http://mind-core.example").status_code, 400)
             login = self.client.get("/login", base_url=origin)
             self.assertIn("max-age=31536000", login.headers["Strict-Transport-Security"])
             form_cookie = login.headers["Set-Cookie"]
             for attribute in ("Secure", "HttpOnly", "SameSite=Strict"):
                 self.assertIn(attribute, form_cookie)
             fields = {
-                "email": "fixture@dead-air.example",
+                "email": "fixture@mind-core.example",
                 "password": "fixture-password",
                 "csrf_token": form_token(login),
             }
@@ -90,6 +109,6 @@ class RequestSecurityTests(unittest.TestCase):
                 response = self.client.post("/login", data=fields, base_url=origin)
             self.assertEqual(response.status_code, 303)
             auth_cookie = next(cookie for cookie in response.headers.getlist("Set-Cookie")
-                               if cookie.startswith("dead_air_session="))
+                               if cookie.startswith("mind_core_session="))
             for attribute in ("Secure", "HttpOnly", "SameSite=Strict"):
                 self.assertIn(attribute, auth_cookie)

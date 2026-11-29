@@ -11,7 +11,7 @@ class AppTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
 
-    def test_homepage_explains_dead_air_and_links_to_both_account_actions(self):
+    def test_homepage_explains_mind_core_and_links_to_both_account_actions(self):
         response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
@@ -19,6 +19,8 @@ class AppTests(unittest.TestCase):
         page = response.get_data(as_text=True)
         self.assertIn('lang="bg"', page)
         self.assertIn("По-достъпна психологическа подкрепа", page)
+        self.assertIn("<title>Mind Core</title>", page)
+        self.assertIn('class="brand" href="/">Mind Core</a>', page)
         self.assertIn("BURZUM", page)
         self.assertNotIn("LiberHack", page)
         self.assertIn('id="about"', page)
@@ -62,7 +64,7 @@ class AppTests(unittest.TestCase):
         response = self.client.get("/how-it-works")
         self.assertEqual(response.status_code, 200)
         page = response.get_data(as_text=True)
-        self.assertIn("Как работи Dead Air", page)
+        self.assertIn("Как работи Mind Core", page)
         self.assertIn("UTC", page)
         self.assertIn('href="/slots"', page)
 
@@ -87,7 +89,7 @@ class AppTests(unittest.TestCase):
         with patch("backend.auth.open_session", return_value="fictional-session"):
             login = self.client.post(login_path, data={
                 "csrf_token": form_token(self.client.get(login_path)),
-                "email": "person@dead-air.example",
+                "email": "person@mind-core.example",
                 "password": "fictional-password",
             })
         self.assertEqual((login.status_code, login.location), (303, "/checkout/courses#support"))

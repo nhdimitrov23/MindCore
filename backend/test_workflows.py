@@ -16,16 +16,16 @@ class ReviewAndFundingTests(DatabaseTestCase):
                 connection.execute(
                     """
                     INSERT INTO accounts (email, display_name, role, status, password_hash)
-                    SELECT %s, %s, %s, %s, password_hash FROM accounts WHERE email = 'person@dead-air.example'
+                    SELECT %s, %s, %s, %s, password_hash FROM accounts WHERE email = 'person@mind-core.example'
                     ON CONFLICT (email) DO NOTHING
                     """,
-                    (f"{handle}@dead-air.example", handle, role, "pending" if handle == "pending" else "active"),
+                    (f"{handle}@mind-core.example", handle, role, "pending" if handle == "pending" else "active"),
                 )
         self.start = (datetime.now(UTC) + timedelta(days=3)).replace(minute=0, second=0, microsecond=0)
 
     def login(self, handle, password=None):
         client = app.test_client()
-        response = self.post(client, "/login", "/login", email=f"{handle}@dead-air.example",
+        response = self.post(client, "/login", "/login", email=f"{handle}@mind-core.example",
                              password=password or self.demo_password)
         self.assertEqual(response.status_code, 303)
         return client
@@ -41,7 +41,7 @@ class ReviewAndFundingTests(DatabaseTestCase):
     def test_volunteer_signup_uses_participant_permissions_until_approved(self):
         client = app.test_client()
         password = "fictional-volunteer-password"
-        fields = dict(email="student@dead-air.example", password=password, adult_attestation="yes",
+        fields = dict(email="student@mind-core.example", password=password, adult_attestation="yes",
                       role="volunteer", display_name="Демо Доброволец", expertise="Демо Достъпност",
                       background="Демо опит с документи", availability="evenings")
         self.assertEqual(self.post(client, "/signup", "/signup", **{**fields, "availability": "unknown"}).status_code, 400)
@@ -58,7 +58,7 @@ class ReviewAndFundingTests(DatabaseTestCase):
             application = connection.execute(
                 """
                 SELECT v.id, a.role FROM volunteer_applications AS v JOIN accounts AS a ON a.id = v.account_id
-                WHERE a.email = 'student@dead-air.example'
+                WHERE a.email = 'student@mind-core.example'
                 """
             ).fetchone()
         self.assertEqual(application[1], "person")
@@ -74,7 +74,7 @@ class ReviewAndFundingTests(DatabaseTestCase):
         self.assertIn("Демо Доброволец", page)
         self.assertIn("Демо Достъпност", page)
         self.assertNotIn("Демо опит с документи", page)
-        self.assertNotIn("student@dead-air.example", page)
+        self.assertNotIn("student@mind-core.example", page)
         self.assertEqual(self.appointment(student).status_code, 403)
         self.assertEqual(self.post(student, "/volunteer/listing", "/volunteer", listed="no").status_code, 303)
         self.assertNotIn("Демо Достъпност", student.get(directory).get_data(as_text=True))
@@ -129,14 +129,14 @@ class ReviewAndFundingTests(DatabaseTestCase):
             course_id = connection.execute(
                 """
                 INSERT INTO session_courses (specialist_id, title, session_count, discount_percent)
-                SELECT id, 'Демо пакет', 4, 20 FROM accounts WHERE email = 'specialist@dead-air.example'
+                SELECT id, 'Демо пакет', 4, 20 FROM accounts WHERE email = 'specialist@mind-core.example'
                 RETURNING id
                 """
             ).fetchone()[0]
             other_course_id = connection.execute(
                 """
                 INSERT INTO session_courses (specialist_id, title, session_count, discount_percent)
-                SELECT id, 'Друг пакет', 4, 20 FROM accounts WHERE email = 'specialist@dead-air.example'
+                SELECT id, 'Друг пакет', 4, 20 FROM accounts WHERE email = 'specialist@mind-core.example'
                 RETURNING id
                 """
             ).fetchone()[0]

@@ -1,7 +1,7 @@
-# AGENTS.md — Dead Air
+# AGENTS.md — Mind Core
 
 ## Project
-Dead Air helps adults find and book affordable appointments with specialists whose profiles an administrator has approved.
+Mind Core helps adults find and book affordable appointments with specialists whose profiles an administrator has approved.
 It is a coordination platform: no therapy, no chatbot, no diagnoses, no urgent-case triage.
 Repository: https://github.com/nhdimitrov23/liberhack.git    Branch: main
 Product copy: Bulgarian. Code, docs and commit messages: English.
@@ -17,14 +17,14 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 
 - The project moved from a split Next.js frontend and FastAPI API to one Flask process. Flask renders the Bulgarian UI with Jinja and CSS and serves the JSON routes on the same origin. Python is the only server runtime.
 - `127.0.0.1:8000` is the Flask development address. `GET /` serves the Bulgarian landing page and `GET /health` returns process health JSON. Both routes work before database setup.
-- `127.0.0.1:5432` forwards to PostgreSQL 18.7 in the Compose service `db`. The `postgres-data` volume keeps database state. The application uses `dead_air` as the dedicated non-superuser role `dead_air_app`.
+- `127.0.0.1:5432` forwards to PostgreSQL 18.7 in the Compose service `db`. The `postgres-data` volume keeps database state. The application uses `mind_core` as the dedicated non-superuser role `mind_core_app`.
 - `backend/main.py` configures Flask and registers the route blueprints. `backend/slots.py` handles availability and reservations, `backend/checkout.py` handles participant checkout, and `backend/funding.py` handles sponsor contributions. Jinja pages live in `backend/templates/`, and CSS and JavaScript live in `backend/static/`.
 - `compose.yaml` defines the database and bootstraps an empty volume. `backend/db.py` handles connections, migrations, and fictional seeding. Keep versioned SQL in `backend/migrations/`. `backend/test_api.py` checks the Flask routes, and `backend/test_database.py` exercises PostgreSQL in a temporary schema.
 - Use `docs/SPEC.md` for the original demo scope and `docs/HANDOFF.md` for environment setup and earlier verification. The workflows below describe the current calendar and checkout.
 
 ## Current workflows
 
-- BURZUM’s homepage highlights first-session vouchers, course discounts, pooled contributions and volunteering. The separate guide explains booking and eligibility. The service area is Burgas. The public catalogue and office map show approved local specialists, and signup and profile forms have no city selector. Legacy role labels display a profile number until a name is approved. Booking supports full-time specialists and independent practices. Only opted-in approved volunteers appear in the separate volunteer directory.
+- The Mind Core homepage highlights first-session vouchers, course discounts, pooled contributions and volunteering. The separate guide explains booking and eligibility. The service area is Burgas. The public catalogue and office map show approved local specialists, and signup and profile forms have no city selector. Legacy role labels display a profile number until a name is approved. Booking supports full-time specialists and independent practices. Only opted-in approved volunteers appear in the separate volunteer directory.
 - The shared navigation uses the same links on each page for a given role. **Моят профил** is the rightmost link for participants and specialists.
 - Signup saves the chosen name and keeps the site adults-only. Participants use the age checkbox. Specialists and volunteers confirm adulthood when submitting the form. Existing accounts with role labels can edit their display name. Email ownership remains unverified.
 - Pending specialists can complete their profile and check review status. Approved specialists can publish hours in their approved formats, see bookings, cancel and respond to requests. Profile changes stay private until approved.
@@ -44,8 +44,8 @@ Product copy: Bulgarian. Code, docs and commit messages: English.
 
 ## Database and demo environment
 Use PostgreSQL in Docker for persistence from the first database milestone.
-Compose reads `POSTGRES_PASSWORD` and `DEAD_AIR_APP_PASSWORD` from the local `.env`.
-Dead Air reads `DATABASE_URL` from the project’s private `.env`. An exported value takes precedence. Apply pending database migrations before running the app.
+Compose reads `POSTGRES_PASSWORD` and `MIND_CORE_APP_PASSWORD` from the local `.env`.
+Mind Core reads `DATABASE_URL` from the project’s private `.env`. An exported value takes precedence. Apply pending database migrations before running the app.
 A fresh seed creates fictional accounts and the sponsor fund. For a same-day rehearsal, a demo administrator can issue a first-session voucher to the demo participant. Publish a future standard slot and apply the voucher at checkout.
 Use Windows CMD on Windows and Bash or Fish on Arch Linux. The jury demo targets Arch Linux.
 Before the demo, document and verify Arch Linux setup in README.md.
