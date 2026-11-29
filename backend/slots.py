@@ -54,6 +54,10 @@ class InsufficientFunds(Exception):
     """The simulated fund cannot pay for the reservation."""
 
 
+class BookingLocationChanged(Exception):
+    """The approved office differs from the checkout review."""
+
+
 class InvalidDelivery(Exception):
     """The slot format is outside the specialist's approved profile."""
 
@@ -291,16 +295,15 @@ def get_person_slots(account_id, filters, month):
             """
             SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
                    a.display_name AS specialist, a.status AS specialist_status,
-                   p.city, p.office_address, p.office_directions,
+                   b.office_city AS city, b.office_address, b.office_directions,
                    b.id AS booking_id, b.person_charge_cents,
                    (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
                    to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
             FROM bookings AS b
             JOIN slots AS s ON s.id = b.slot_id
             JOIN accounts AS a ON a.id = s.specialist_id
-            LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE b.person_id = %s
-            ORDER BY s.starts_at
+            ORDER BY s.starts_at, b.id
             """,
             (account_id,),
         ).fetchall()
@@ -314,9 +317,9 @@ def get_sponsor_totals(account_id):
             SELECT f.balance_cents,
                    count(s.id) FILTER (WHERE s.cancelled_at IS NULL) AS funded_count,
                    COALESCE(sum(e.amount_cents) FILTER (WHERE s.cancelled_at IS NULL), 0)
-                       + (SELECT COALESCE(sum(amount_cents), 0) FROM course_funding_entries WHERE fund_id = f.id)
+                       + (SELECT COALESCE(sum(amount_cents), 0) FROM net_course_funding_entries WHERE fund_id = f.id)
                        AS funded_cents,
-                   (SELECT count(*) FROM course_funding_entries WHERE fund_id = f.id) AS funded_courses
+                   (SELECT count(*) FROM net_course_funding_entries WHERE fund_id = f.id AND amount_cents > 0) AS funded_courses
             FROM sponsor_funds AS f
             LEFT JOIN funding_entries AS e ON e.fund_id = f.id
             LEFT JOIN bookings AS b ON b.id = e.booking_id
@@ -390,9 +393,18 @@ def lock_sponsor_funds(connection, *, exclusive_accounts=False):
     ).fetchall()
 
 
+VOUCHER_STILL_ELIGIBLE_FOR_HOLD = """
+    (p.kind <> 'voucher' OR NOT EXISTS (
+        SELECT 1 FROM bookings AS b JOIN slots AS booked ON booked.id = b.slot_id
+        WHERE b.person_id = p.person_id AND booked.cancelled_at IS NULL
+          AND booked.starts_at <= statement_timestamp()
+    ))
+"""
+
+
 def reserved_draw_budget(connection, *, excluding=None):
     return connection.execute(
-        """
+        f"""
         SELECT COALESCE(sum(CASE
             WHEN o.id IS NULL THEN COALESCE(p.support_budget_cents, p.draw_budget_cents)
             WHEN s.starts_at > clock_timestamp() AND s.cancelled_at IS NULL THEN
@@ -407,6 +419,7 @@ def reserved_draw_budget(connection, *, excluding=None):
         LEFT JOIN slots AS s ON s.id = o.slot_id
         WHERE COALESCE(p.support_budget_cents, p.draw_budget_cents) IS NOT NULL AND a.status = 'active'
           AND p.id IS DISTINCT FROM %s::bigint AND p.active_until > clock_timestamp()
+          AND {VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
         """,
         (excluding,),
     ).fetchone()[0]
@@ -441,7 +454,15 @@ def debit_sponsor_funds(connection, booking_id, amount_cents, *, course_order_id
             break
 
 
-def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind, *, promotion_id=None):
+def booking_location(delivery, city, address, directions):
+    if delivery != "in_person" or not address:
+        return [None, None, None]
+    return [city or localities.BURGAS, address, directions or ""]
+
+
+def reserve_in_transaction(
+    connection, person_id, slot_id, rates_for_kind, *, promotion_id=None, expected_location=None
+):
     # Serialize overlap checks and checkout state changes for the same participant.
     connection.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (person_id,))
     slot = connection.execute(
@@ -463,20 +484,30 @@ def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind, *, pr
 
     available = connection.execute(
         """
-        SELECT id FROM slots
-        WHERE id = %s AND starts_at > clock_timestamp() AND cancelled_at IS NULL
-        FOR UPDATE
+        SELECT s.delivery, p.city, p.office_address, p.office_directions
+        FROM slots AS s LEFT JOIN account_profiles AS p ON p.account_id = s.specialist_id
+        WHERE s.id = %s AND s.starts_at > clock_timestamp() AND s.cancelled_at IS NULL
+        FOR UPDATE OF s
         """,
         (slot_id,),
     ).fetchone()
     if available is None:
         return None
 
+    location = booking_location(*available)
+    if expected_location is not None and expected_location != location:
+        raise BookingLocationChanged
+
     rates = rates_for_kind(kind)
     booking = connection.execute(
         """
-        INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
-        SELECT s.id, %(person_id)s, %(charge)s, %(payment)s FROM slots AS s
+        INSERT INTO bookings (
+            slot_id, person_id, person_charge_cents, specialist_payment_cents,
+            office_city, office_address, office_directions
+        )
+        SELECT s.id, %(person_id)s, %(charge)s, %(payment)s,
+               %(city)s, %(address)s, %(directions)s
+        FROM slots AS s
         WHERE s.id = %(slot_id)s AND s.starts_at > clock_timestamp()
           AND NOT EXISTS (
             SELECT 1 FROM bookings AS b JOIN slots AS reserved ON reserved.id = b.slot_id
@@ -488,7 +519,11 @@ def reserve_in_transaction(connection, person_id, slot_id, rates_for_kind, *, pr
         """,
         {
             "person_id": person_id, "charge": rates.person_cents,
-            "payment": rates.specialist_cents, "slot_id": slot_id,
+            "payment": rates.specialist_cents,
+            "slot_id": slot_id,
+            "city": location[0],
+            "address": location[1],
+            "directions": location[2],
         },
     ).fetchone()
     if booking is None:

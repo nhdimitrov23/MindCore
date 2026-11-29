@@ -6,6 +6,13 @@
     <div id="main-content" class="workspace-intro" tabindex="-1">
       <h1>{% if order.released_at %}Резервацията е отменена{% elif order.status == "declined" %}Демо плащането е отказано{% elif order.status == "cancelled" %}Плащането е отменено{% elif order.course_id %}Пакетът е добавен{% else %}Резервацията е потвърдена{% endif %}</h1>
       <p>{{ order.specialist }} · {{ order.title if order.course_id else order.starts_at|slot_time }}</p>
+      {% if order.booking_id and order.delivery == "in_person" and not order.released_at %}
+        {% if order.office_address %}
+          <p>{{ order.office_city }}, {{ order.office_address }}{% if order.office_directions %} · {{ order.office_directions }}{% endif %}</p>
+        {% else %}
+          <p>Адресът за тази резервация не е записан. Потвърдете мястото в разговора със специалиста.</p>
+        {% endif %}
+      {% endif %}
     </div>
     <section class="workspace-section workspace-panel" aria-labelledby="receipt-heading">
       <h2 id="receipt-heading">Данни за поръчката</h2>
@@ -19,13 +26,17 @@
         {% if order.status == "credited" and order.course_id %}
           <div><dt>Закупени посещения</dt><dd>{{ order.session_count }}</dd></div>
         {% endif %}
+        {% if order.refunded_visits %}
+          <div><dt>Възстановени посещения</dt><dd>{{ order.refunded_visits }}</dd></div>
+          <div><dt>Демо възстановяване</dt><dd>{{ order.refunded_cents|euro }}</dd></div>
+        {% endif %}
       </dl>
       {% if order.released_at and order.credit_order_id %}<p>Предплатеното посещение отново е налично.</p>{% endif %}
       {% if order.status != "credited" %}
         <p>Можете да започнете ново плащане със същия ваучер или код, ако е още валиден.</p>
         {% if order.slot_id %}<a class="action action-primary" href="{{ url_for('checkout.slot_page', slot_id=order.slot_id, **filters) }}">Опитайте отново</a>
         {% else %}<a class="action action-primary" href="{{ url_for('checkout.course_page', course_id=order.course_id) }}">Опитайте отново</a>{% endif %}
-      {% elif order.course_id %}
+      {% elif order.course_id and not order.refunded_visits %}
         <a class="action action-primary" href="{{ url_for('slots.dashboard', kind='standard') }}">Изберете час за посещение</a>
       {% endif %}
       <a class="action action-secondary" href="{{ url_for('slots.dashboard', **filters) }}">Към резервациите</a>

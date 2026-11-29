@@ -34,10 +34,12 @@ from pydantic import (
 )
 from werkzeug.exceptions import TooManyRequests
 
-from backend import db, localities
+from backend import course_refunds, db, localities
 
 routes = Blueprint("auth", __name__)
 COOKIE_NAME = "dead_air_session"
+DONATION_BROWSER_KEY = "public_donation_browser"
+LEGACY_DONATION_IDS_KEY = "donation_checkout_ids"
 SESSION_DURATION = timedelta(hours=8)
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 PROFILE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f]*$"
@@ -704,11 +706,22 @@ def update_account_settings(account, fields, digest, limit_bucket):
         else:
             if unresolved_booking_id(connection, account.id) is not None:
                 return "Профилът има предстоящ или текущ час. Уговорете отмяната му или изчакайте да приключи.", 409
+            if account.role == "specialist" and course_refunds.outstanding(connection, account.id):
+                return "Имате неизползвани предплатени посещения. Свържете се с администратора за възстановяване.", 409
             connection.execute("UPDATE accounts SET status = 'disabled' WHERE id = %s", (account.id,))
 
         connection.execute("DELETE FROM web_sessions WHERE account_id = %s", (account.id,))
         connection.execute("DELETE FROM auth_attempt_limits WHERE bucket = %s", (limit_bucket,))
     return None
+
+
+def renew_form_session():
+    # Anonymous donation ownership belongs to the browser across sign-in and sign-out.
+    donation_state = {
+        key: session[key] for key in (DONATION_BROWSER_KEY, LEGACY_DONATION_IDS_KEY) if key in session
+    }
+    session.clear()
+    session.update(donation_state)
 
 
 @routes.route("/login", methods=["GET", "POST"])
@@ -724,7 +737,7 @@ def login():
     if token is None:
         return render_login("Невалиден имейл или парола.", email=fields.email, status=401)
 
-    session.clear()
+    renew_form_session()
     filter_keys = ("day", "kind", "specialist", "time", "other_than", "delivery")
     filters = {key: request.args[key] for key in filter_keys if key in request.args}
     if request.args.get("continue_to") == "support":
@@ -750,7 +763,7 @@ def logout():
 
 
 def sign_out_response(message=None):
-    session.clear()
+    renew_form_session()
     if message:
         flash(message, "settings_success")
     response = redirect(url_for("auth.login"), code=303)

@@ -287,6 +287,13 @@
                             <input type="checkbox" id="confirm-{{ account.id }}" name="confirmed" value="yes" required>
                             Потвърждавам премахването
                           </label>
+                          {% if account.unused_visits %}
+                            <input type="hidden" name="expected_unused_visits" value="{{ account.unused_visits }}">
+                            <label class="form-check" for="refund-courses-{{ account.id }}">
+                              <input type="checkbox" id="refund-courses-{{ account.id }}" name="refund_courses" value="yes">
+                              Потвърждавам демо възстановяването за {{ account.unused_visits }} неизползвани посещения.
+                            </label>
+                          {% endif %}
                           <button class="action action-secondary" type="submit">Премахнете профила</button>
                           <span class="form-status" role="status"></span>
                         </form>

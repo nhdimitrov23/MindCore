@@ -4,10 +4,26 @@ from dataclasses import asdict, dataclass
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from flask import Blueprint, abort, current_app, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from itsdangerous import BadData, URLSafeTimedSerializer
 from psycopg.rows import dict_row
-from pydantic import UUID4, BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from backend import auth, db, localities, slots, support
 
@@ -117,15 +133,17 @@ def credits(cursor, person_id, specialist_id=None):
     return cursor.execute(
         """
         SELECT o.id, c.title, a.display_name AS specialist, o.specialist_cents,
-               o.session_count - count(used.id) AS remaining,
-               COALESCE(sum(used.specialist_cents), 0) AS paid_to_specialist
+               CASE WHEN refund.order_id IS NULL THEN o.session_count - count(used.id) ELSE 0 END AS remaining,
+               COALESCE(sum(used.specialist_cents), 0) AS paid_to_specialist,
+               refund.unused_visits AS refunded_visits, refund.participant_cents AS refunded_cents
         FROM participant_orders AS o JOIN session_courses AS c ON c.id = o.course_id
         JOIN accounts AS a ON a.id = c.specialist_id
+        LEFT JOIN course_refunds AS refund ON refund.order_id = o.id
         LEFT JOIN participant_orders AS used ON used.credit_order_id = o.id
             AND used.status = 'credited' AND used.released_at IS NULL
         WHERE o.person_id = %(person)s AND o.status = 'credited'
           AND (%(specialist)s::bigint IS NULL OR c.specialist_id = %(specialist)s)
-        GROUP BY o.id, c.title, a.display_name
+        GROUP BY o.id, c.title, a.display_name, refund.order_id
         ORDER BY o.created_at, o.id
         """,
         {"person": person_id, "specialist": specialist_id},
@@ -244,10 +262,11 @@ def render_courses(person, error=None, status=200, values=None):
         items = available_courses(cursor)
         balances = credits(cursor, person.id)
         offers = cursor.execute(
-            """
+            f"""
             SELECT p.code, p.kind, p.scope, p.discount_percent, p.active_until, p.draw_budget_cents,
                    p.support_budget_cents, c.title AS supported_course, c.id AS supported_course_id,
                    p.active_until <= clock_timestamp() AS expired,
+                   NOT ({slots.VOUCHER_STILL_ELIGIBLE_FOR_HOLD}) AS ineligible,
                    EXISTS (
                        SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                          AND o.status = 'credited' AND o.released_at IS NULL
@@ -367,6 +386,9 @@ def open_checkout(mode, item_id):
                     "order": str(uuid4()), "person": person.id, "mode": mode,
                     "item": item_id, "selection": selection.model_dump(mode="json"),
                     "price": asdict(price), "filters": filters,
+                    "location": slots.booking_location(
+                        item["delivery"], item["city"], item["office_address"], item["office_directions"],
+                    ) if mode == "slot" else None,
                 })
     return render_template(
         "participant_checkout.html", mode=mode, item=item, price=price, quote=quote,
@@ -418,6 +440,8 @@ def confirm():
         try:
             item = target(cursor, mode, item_id)
             if state == "credited":
+                if mode == "slot" and "location" not in quote:
+                    raise CheckoutUnavailable("Прегледът на часа е остарял. Отворете часа отново.")
                 selection = Selection.model_validate(quote["selection"])
                 actual = calculate_price(cursor, person.id, mode, item, selection)
                 if actual != price:
@@ -428,7 +452,7 @@ def confirm():
                     booking_id = slots.reserve_in_transaction(
                         connection, person.id, item_id,
                         lambda kind: slots.Rates(slots.BOOKING_TYPES[kind].label, price.charge, price.payout, price.sponsor),
-                        promotion_id=price.promotion_id,
+                        promotion_id=price.promotion_id, expected_location=quote["location"],
                     )
                     if booking_id is None:
                         raise CheckoutUnavailable("Този час вече не е наличен или се застъпва с ваша резервация.")
@@ -447,6 +471,8 @@ def confirm():
                 slots.debit_sponsor_funds(
                     connection, None, price.sponsor, course_order_id=order_id, promotion_id=price.promotion_id
                 )
+        except slots.BookingLocationChanged:
+            abort(409, "Адресът на кабинета се е променил. Отворете часа отново и проверете адреса.")
         except slots.InsufficientFunds:
             abort(409, "Няма достатъчно средства във фонда за тази отстъпка или ваучер.")
         except CheckoutUnavailable as failure:
@@ -461,8 +487,12 @@ def receipt(order_id):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         order = cursor.execute(
             """
-            SELECT o.*, c.title, s.starts_at, a.display_name AS specialist, p.kind AS promotion_kind
+            SELECT o.*, c.title, s.starts_at, s.delivery, a.display_name AS specialist, p.kind AS promotion_kind,
+                   b.office_city, b.office_address, b.office_directions,
+                   refund.unused_visits AS refunded_visits, refund.participant_cents AS refunded_cents
             FROM participant_orders AS o LEFT JOIN slots AS s ON s.id = o.slot_id
+            LEFT JOIN bookings AS b ON b.id = o.booking_id
+            LEFT JOIN course_refunds AS refund ON refund.order_id = o.id
             LEFT JOIN session_courses AS c ON c.id = o.course_id
             LEFT JOIN checkout_promotions AS p ON p.id = o.promotion_id
             JOIN accounts AS a ON a.id = COALESCE(s.specialist_id, c.specialist_id)

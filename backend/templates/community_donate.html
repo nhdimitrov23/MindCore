@@ -15,6 +15,7 @@
           <form class="form-stack" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="contribution_id" value="{{ contribution_id }}">
+            <input type="hidden" name="donation_draft" value="{{ draft }}">
             <label for="donation-amount">Сума (€)</label>
             <input id="donation-amount" name="amount" inputmode="decimal" maxlength="11" value="{{ amount }}" aria-describedby="donation-info" required>
             <button class="action action-primary" type="submit">Продължете към плащане</button>

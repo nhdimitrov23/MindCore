@@ -16,6 +16,8 @@
           <p>{{ item.specialist|specialist_display_name(item.specialist_id) }} · {{ item.starts_at|slot_time }} · {{ delivery_labels[item.delivery] }}</p>
           {% if item.delivery == 'in_person' and item.office_address %}
             <p>Бургас, {{ item.office_address }}{% if item.office_directions %} · {{ item.office_directions }}{% endif %}</p>
+          {% elif item.delivery == 'in_person' %}
+            <p>Адресът на кабинета не е публикуван. Уточнете мястото в разговора след резервацията.</p>
           {% elif item.delivery == 'online' %}
             <p>След резервацията уговорете връзката в разговора със специалиста.</p>
           {% endif %}

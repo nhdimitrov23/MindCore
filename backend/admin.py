@@ -22,7 +22,7 @@ from pydantic import (
     field_validator,
 )
 
-from backend import auth, db, slots
+from backend import auth, course_refunds, db, slots
 from backend.funding import MAX_BALANCE_CENTS, PARTNERSHIP_INTERESTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
@@ -46,6 +46,8 @@ class ReviewFields(BaseModel):
 
 class RemovalFields(BaseModel):
     confirmed: Literal["yes"]
+    refund_courses: Literal["yes"] | None = None
+    expected_unused_visits: int | None = Field(default=None, ge=1)
 
 
 class SponsorFields(auth.LoginFields, AmountFields):
@@ -119,7 +121,16 @@ def render_dashboard(error=None, status=200):
             """
         ).fetchall()
         accounts = cursor.execute(
-            "SELECT id, email, display_name, role, status FROM accounts ORDER BY role, email"
+            """
+            SELECT a.id, a.email, a.display_name, a.role, a.status,
+                   COALESCE(credits.unused_visits, 0) AS unused_visits
+            FROM accounts AS a
+            LEFT JOIN (
+                SELECT specialist_id, sum(unused_visits) AS unused_visits
+                FROM unused_course_orders GROUP BY specialist_id
+            ) AS credits ON credits.specialist_id = a.id
+            ORDER BY a.role, a.email
+            """
         ).fetchall()
         sponsors = cursor.execute(
             """
@@ -157,7 +168,7 @@ def render_dashboard(error=None, status=200):
                    COALESCE((SELECT sum(e.amount_cents) FROM funding_entries AS e
                        JOIN bookings AS b ON b.id = e.booking_id JOIN slots AS s ON s.id = b.slot_id
                        WHERE e.fund_id = f.id AND s.cancelled_at IS NULL), 0) AS session_cents,
-                   COALESCE((SELECT sum(e.amount_cents) FROM course_funding_entries AS e
+                   COALESCE((SELECT sum(e.amount_cents) FROM net_course_funding_entries AS e
                        WHERE e.fund_id = f.id), 0) AS course_cents
             FROM sponsor_funds AS f WHERE f.sponsor_id IS NULL
             """,
@@ -185,6 +196,11 @@ def render_dashboard(error=None, status=200):
             SELECT COALESCE(a.display_name, 'Общ фонд'), 'course', -e.amount_cents, o.created_at
             FROM course_funding_entries AS e
             JOIN participant_orders AS o ON o.id = e.order_id
+            JOIN sponsor_funds AS f ON f.id = e.fund_id
+            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
+            UNION ALL
+            SELECT COALESCE(a.display_name, 'Общ фонд'), 'refunded', e.amount_cents, r.refunded_at
+            FROM course_funding_refunds AS e JOIN course_refunds AS r ON r.order_id = e.order_id
             JOIN sponsor_funds AS f ON f.id = e.fund_id
             LEFT JOIN accounts AS a ON a.id = f.sponsor_id
             ORDER BY occurred_at DESC, sponsor, status, amount_cents
@@ -413,10 +429,11 @@ def adjust_budget(account_id):
 def remove_account(account_id):
     account_id = target_id(account_id)
     try:
-        RemovalFields.model_validate(request.form.to_dict())
+        fields = RemovalFields.model_validate(request.form.to_dict())
     except ValidationError:
         abort(400, "Потвърдете, че искате да премахнете профила.")
 
+    refunded_visits = 0
     with db.connect() as connection:
         sponsor = connection.execute(
             """
@@ -447,6 +464,18 @@ def remove_account(account_id):
                     "Отменете часа през таблото на специалиста или изчакайте да приключи.",
                 )
 
+        if role == "specialist":
+            outstanding = course_refunds.outstanding(connection, account_id)
+            if outstanding and fields.refund_courses != "yes":
+                abort(409, "Профилът има неизползвани предплатени посещения. Потвърдете възстановяването им.")
+            if outstanding:
+                if fields.expected_unused_visits != sum(order[3] for order in outstanding):
+                    abort(409, "Броят на посещенията се е променил. Презаредете панела и проверете отново.")
+                try:
+                    refunded_visits = course_refunds.resolve(connection, outstanding, g.admin.id)
+                except course_refunds.BalanceOverflow:
+                    abort(409, "Възстановяването надвишава допустимия баланс на фонд. Коригирайте бюджета.")
+
         connection.execute(
             """
             DELETE FROM slots AS s
@@ -470,12 +499,16 @@ def remove_account(account_id):
             {"id": account_id},
         ).fetchone()[0]
         if protected:
-            if status == "disabled":
+            if status == "disabled" and not refunded_visits:
                 abort(409, "Профилът вече е деактивиран. Свързаните записи се запазват.")
             connection.execute("UPDATE accounts SET status = 'disabled' WHERE id = %s", (account_id,))
             connection.execute("DELETE FROM web_sessions WHERE account_id = %s", (account_id,))
         else:
             connection.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
+    if refunded_visits:
+        return success(
+            f"Достъпът до профила е прекратен. Записано е демо възстановяване за {refunded_visits} посещения."
+        )
     if protected:
         return success("Достъпът до профила е прекратен. Свързаните записи са запазени.")
     return success("Профилът е изтрит.")

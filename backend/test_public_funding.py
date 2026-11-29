@@ -9,6 +9,15 @@ from backend.test_m2 import form_token, prepare_checkout
 
 
 class PublicFundingTests(DatabaseTestCase):
+    def donation_form(self, page, amount):
+        html = page.get_data(as_text=True)
+        return {
+            "csrf_token": form_token(page),
+            "contribution_id": re.search(r'name="contribution_id" value="([^"]+)"', html)[1],
+            "donation_draft": re.search(r'name="donation_draft" value="([^"]+)"', html)[1],
+            "amount": amount,
+        }
+
     def sign_in(self, client, role):
         response = client.post("/login", data={
             "email": f"{role}@dead-air.example",
@@ -21,11 +30,9 @@ class PublicFundingTests(DatabaseTestCase):
         donor = app.test_client()
         for outcome in ("cancelled", "declined"):
             with self.subTest(outcome=outcome):
-                page = donor.get("/donate")
-                reference = re.search(r'name="contribution_id" value="([^"]+)"', page.get_data(as_text=True))[1]
-                url = donor.post("/donate", data={
-                    "csrf_token": form_token(page), "contribution_id": reference, "amount": "5",
-                }).location
+                fields = self.donation_form(donor.get("/donate"), "5")
+                reference = fields["contribution_id"]
+                url = donor.post("/donate", data=fields).location
                 token = form_token(donor.get(url))
                 self.assertEqual(donor.post(url, data={"csrf_token": token, "outcome": outcome}).status_code, 303)
                 self.assertEqual(donor.post(url, data={"csrf_token": token, "outcome": "credited"}).status_code, 303)
@@ -40,9 +47,8 @@ class PublicFundingTests(DatabaseTestCase):
         with db.connect() as connection:
             connection.execute("UPDATE sponsor_funds SET balance_cents = 0 WHERE sponsor_id IS NOT NULL")
         for amount in ("15", "25"):
-            page = donor.get("/donate")
-            reference = re.search(r'name="contribution_id" value="([^"]+)"', page.get_data(as_text=True))[1]
-            data = {"csrf_token": form_token(page), "contribution_id": reference, "amount": amount}
+            data = self.donation_form(donor.get("/donate"), amount)
+            reference = data["contribution_id"]
             review = donor.post("/donate", data=data)
             self.assertEqual(review.status_code, 303)
             self.assertEqual(donor.post("/donate", data={**data, "amount": "100"}).location, review.location)
@@ -99,6 +105,25 @@ class PublicFundingTests(DatabaseTestCase):
                 (slot_id,),
             ).fetchone()
         self.assertEqual(entry, (100, 4000, 0))
+
+    def test_started_donation_survives_login_and_repeat_form_visits_in_its_browser(self):
+        donor, stranger = app.test_client(), app.test_client()
+        draft = self.donation_form(donor.get("/donate"), "7")
+        other_token = form_token(stranger.get("/donate"))
+        self.assertEqual(stranger.post("/donate", data={**draft, "csrf_token": other_token}).status_code, 404)
+        started = donor.post("/donate", data=draft)
+        self.assertEqual(started.status_code, 303)
+        for _ in range(15):
+            self.assertEqual(donor.get("/donate").status_code, 200)
+        self.sign_in(donor, "person")
+        checkout = donor.get(started.location)
+        self.assertEqual(checkout.status_code, 200)
+        self.assertNotEqual(form_token(checkout), draft["csrf_token"])
+        self.assertEqual(stranger.get(started.location).status_code, 404)
+        self.assertEqual(donor.post(started.location, data={
+            "csrf_token": form_token(checkout), "outcome": "credited",
+        }).status_code, 303)
+        self.assertIn("Вноската е добавена", donor.get(started.location).get_data(as_text=True))
 
     def test_partnership_inbox_is_admin_only_and_can_be_resolved(self):
         guest = app.test_client()

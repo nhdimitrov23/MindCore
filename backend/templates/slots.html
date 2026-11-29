@@ -186,6 +186,9 @@
                       <p class="slot-specialist">{{ slot.specialist|specialist_display_name(slot.specialist_id) }}</p>
                       <p>{{ delivery_labels[slot.delivery] }}{% if slot.delivery == 'in_person' and slot.office_address %} · {{ slot.city }}, {{ slot.office_address }}{% endif %}</p>
                       {% if slot.delivery == 'in_person' and slot.office_directions %}<p>{{ slot.office_directions }}</p>{% endif %}
+                      {% if slot.delivery == 'in_person' and not slot.office_address and not slot.cancelled_at %}
+                        <p>Адресът не е записан. Потвърдете мястото в разговора със специалиста.</p>
+                      {% endif %}
                       {% if slot.delivery == 'online' and not slot.cancelled_at %}<p>Уговорете връзката в разговора към резервацията.</p>{% endif %}
                       <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
                       {% if slot.booking_id %}<p>Резервация № {{ slot.booking_id }}</p>{% endif %}

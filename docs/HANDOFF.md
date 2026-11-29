@@ -1,10 +1,14 @@
 ## Current product revision
 
+- Apply migrations 022 through 024 before starting this revision. Bookings store the approved office shown at checkout. For older bookings we recover addresses from earlier approved reviews and ask the participant to confirm the location where history is missing. The booking history query now has a participant index.
+- Admin removal and specialist self-closure check for unused packages. Resolve unused visits through the specialist removal form in the admin panel after any active bookings are resolved. The participant receipt records the prorated simulated refund and the original sponsors or common fund recover their share. The same admin action can resolve unused visits linked to an already disabled specialist.
+- A local public donation stays with the browser across sign-in and form reloads. An unused first-session voucher releases its hold after an uncancelled appointment has started.
+
 - Signup, profile editing and discovery use Burgas as the only service area. The catalogue, map and new booking paths exclude specialists with an explicitly non-local profile. Approved public names appear in the booking menu. Legacy generic labels fall back to a profile number until a name is approved.
 
 - The BURZUM homepage highlights lower-cost routes and faster access to available slots. The public catalogue links profiles to bookable hours, with office mapping available in a separate view. The session prices page links directly to first-session vouchers and course discounts.
 - Participants can request private affordability support for a first session or a course. The team approves requests against an available simulated pool. Standard and reduced sessions are €40 and €20. The first-session voucher is the only reason for the €1 fee, including when a session is donated.
-- Participants can choose a therapy topic and share a short fictional description with approved specialists under a random request number. They can review a profile before accepting or declining an offer. Closing the request removes the description. Apply migration 021 before testing the revised workflow. Existing platform-navigation requests remain available to approved volunteers. Booking chat stores messages for the two people on a reservation and refreshes on request.
+- Participants can choose a therapy topic and share a short fictional description with approved specialists under a random request number. They can review a profile before accepting or declining an offer. Closing the request removes the description. Existing platform-navigation requests remain available to approved volunteers. Booking chat stores messages for the two people on a reservation and refreshes on request.
 - Public donation and partnership pages share a common funding ledger and an admin-only inquiry inbox. Online processing remains simulated. In hosted mode the public donation page directs donors to the partnership form.
 - Run `python -m backend.db migrate` before using the revised app. Pending migrations preserve booking records and grandfather existing issued codes. Follow the [README](../README.md) for setup and the sponsored booking walkthrough.
 

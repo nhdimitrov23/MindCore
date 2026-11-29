@@ -47,7 +47,8 @@
   <h2 id="close-account-heading">Закриване на профила</h2>
   <p id="close-account-hint">Достъпът до профила се спира на всички устройства. Данните за профила,
     резервациите и финансирането се запазват. Можете да закриете профила след края или отмяната
-    на всички потвърдени часове.</p>
+    на всички потвърдени часове.{% if specialist %} При неизползвани предплатени посещения
+    се свържете с администратор за възстановяване.{% endif %}</p>
   <form class="form-stack" method="post" action="{{ url_for('auth.close_account') }}"
         aria-labelledby="close-account-heading" aria-describedby="close-account-hint"
         data-pending-message="Закриване на профила…">

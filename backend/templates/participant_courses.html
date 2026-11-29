@@ -38,7 +38,14 @@
       {% if credits %}
         <ul class="slot-list">
           {% for credit in credits %}
-            <li><strong>{{ credit.title }} · {{ credit.specialist }}</strong><span>Оставащи посещения {{ credit.remaining }}</span></li>
+            <li>
+              <strong>{{ credit.title }} · {{ credit.specialist }}</strong>
+              {% if credit.refunded_visits %}
+                <span>Възстановени посещения: {{ credit.refunded_visits }} · Демо възстановяване: {{ credit.refunded_cents|euro }}</span>
+              {% else %}
+                <span>Оставащи посещения {{ credit.remaining }}</span>
+              {% endif %}
+            </li>
           {% endfor %}
         </ul>
         <p>За да използвате посещение, изберете стандартен час при специалиста от пакета.</p>
@@ -61,7 +68,7 @@
                   <strong>Отстъпка {{ offer.discount_percent }}% {{ scopes[offer.scope] }}</strong>
                   {% if offer.draw_budget_cents %}<p>Максимална отстъпка {{ offer.draw_budget_cents|euro }}</p>{% endif %}
                 {% endif %}
-                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% elif offer.expired %} · Изтекъл{% endif %}</p>
+                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% elif offer.expired %} · Изтекъл{% elif offer.ineligible %} · Неприложим след началото на първата среща{% endif %}</p>
               </div>
               <code>{{ offer.code }}</code>
             </li>

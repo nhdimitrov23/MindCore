@@ -44,10 +44,11 @@ def can_book_first_session(cursor, person_id):
 
 def has_active_offer(connection, person_id):
     return connection.execute(
-        """
+        f"""
         SELECT 1 FROM checkout_promotions AS p
         WHERE p.person_id = %s AND p.active_until > clock_timestamp()
           AND (p.support_budget_cents IS NOT NULL OR p.draw_budget_cents IS NOT NULL)
+          AND {slots.VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
           AND NOT EXISTS (
               SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                 AND o.status = 'credited' AND o.released_at IS NULL
