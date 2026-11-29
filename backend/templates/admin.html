@@ -280,6 +280,9 @@
                         <form class="form-stack" method="post" action="{{ url_for('admin.remove_account', account_id=account.id) }}" data-pending-message="Премахване на профила…">
                           {{ csrf() }}
                           <p>Достъпът ще бъде прекратен веднага. Профилът се изтрива, ако няма свързани записи за запазване.</p>
+                          {% if account.role in ("person", "specialist") %}
+                            <p>Първо уредете предстоящите или текущите резервации на профила.</p>
+                          {% endif %}
                           <label class="form-check" for="confirm-{{ account.id }}">
                             <input type="checkbox" id="confirm-{{ account.id }}" name="confirmed" value="yes" required>
                             Потвърждавам премахването

@@ -660,6 +660,21 @@ def account_settings(action, model, success):
     return sign_out_response(success)
 
 
+def unresolved_booking_id(connection, account_id):
+    """Find the first upcoming or ongoing booking. The caller locks the account."""
+    booking = connection.execute(
+        """
+        SELECT b.id FROM bookings AS b JOIN slots AS s ON s.id = b.slot_id
+        WHERE (b.person_id = %s OR s.specialist_id = %s)
+          AND s.cancelled_at IS NULL AND s.ends_at > clock_timestamp()
+        ORDER BY s.starts_at, b.id
+        LIMIT 1
+        """,
+        (account_id, account_id),
+    ).fetchone()
+    return booking[0] if booking else None
+
+
 def update_account_settings(account, fields, digest, limit_bucket):
     with db.connect() as connection:
         # Booking and checkout take shared account locks before they create reservations.
@@ -687,16 +702,7 @@ def update_account_settings(account, fields, digest, limit_bucket):
                 (db.hash_password(fields.new_password), account.id),
             )
         else:
-            appointment = connection.execute(
-                """
-                SELECT 1 FROM bookings AS b JOIN slots AS s ON s.id = b.slot_id
-                WHERE (b.person_id = %s OR s.specialist_id = %s)
-                  AND s.cancelled_at IS NULL AND s.ends_at > clock_timestamp()
-                LIMIT 1
-                """,
-                (account.id, account.id),
-            ).fetchone()
-            if appointment:
+            if unresolved_booking_id(connection, account.id) is not None:
                 return "Профилът има предстоящ или текущ час. Уговорете отмяната му или изчакайте да приключи.", 409
             connection.execute("UPDATE accounts SET status = 'disabled' WHERE id = %s", (account.id,))
 

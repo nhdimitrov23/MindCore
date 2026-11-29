@@ -438,6 +438,15 @@ def remove_account(account_id):
         if role == "admin":
             abort(403, "Администраторски профили не могат да бъдат премахвани.")
 
+        if role in ("person", "specialist"):
+            booking_id = auth.unresolved_booking_id(connection, account_id)
+            if booking_id is not None:
+                abort(
+                    409,
+                    f"Профилът има предстояща или текуща резервация № {booking_id}. "
+                    "Отменете часа през таблото на специалиста или изчакайте да приключи.",
+                )
+
         connection.execute(
             """
             DELETE FROM slots AS s

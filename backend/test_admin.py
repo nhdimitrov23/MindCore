@@ -1,13 +1,14 @@
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from unittest.mock import patch
 
 from backend import auth, db
 from backend.main import app
 from backend.test_database import DatabaseTestCase
-from backend.test_m2 import form_token
+from backend.test_m2 import form_token, prepare_checkout
 
 
 class AdminAccessTests(unittest.TestCase):
@@ -131,6 +132,101 @@ class AdminDatabaseTests(DatabaseTestCase):
             self.assertIsNone(connection.execute(
                 "SELECT id FROM accounts WHERE id = %s", (person_id,)
             ).fetchone())
+
+    def test_removal_preserves_active_bookings_access_and_funding_until_cancellation(self):
+        specialist_email = "booked-specialist@dead-air.example"
+        person_email = "booked-person@dead-air.example"
+        start = datetime.now(UTC) + timedelta(days=3)
+        with db.connect() as connection:
+            password_hash, = connection.execute(
+                "SELECT password_hash FROM accounts WHERE email = 'person@dead-air.example'"
+            ).fetchone()
+            specialist_id, person_id = (
+                connection.execute(
+                    """
+                    INSERT INTO accounts (email, display_name, role, password_hash)
+                    VALUES (%s, %s, %s, %s) RETURNING id
+                    """,
+                    (email, name, role, password_hash),
+                ).fetchone()[0]
+                for email, name, role in (
+                    (specialist_email, "Демо специалист", "specialist"),
+                    (person_email, "Демо участник", "person"),
+                )
+            )
+            slot_id, = connection.execute(
+                """
+                INSERT INTO slots (specialist_id, starts_at, ends_at, kind)
+                VALUES (%s, %s, %s, 'standard') RETURNING id
+                """,
+                (specialist_id, start, start + timedelta(hours=1)),
+            ).fetchone()
+            connection.execute(
+                """
+                INSERT INTO checkout_promotions (code, person_id, kind, scope, discount_percent, payer, active_until)
+                VALUES ('REMOVAL-TEST-FIRST', %s, 'voucher', 'session', 100, 'sponsor', now() + interval '7 days')
+                """,
+                (person_id,),
+            )
+
+        client = self.login("admin@dead-air.example")
+        person, specialist = self.login(person_email), self.login(specialist_email)
+        review, quote = prepare_checkout(person, f"/checkout/slots/{slot_id}", voucher="REMOVAL-TEST-FIRST")
+        self.assertEqual(review.status_code, 200)
+        paid = person.post("/checkout/confirm", data=quote)
+        self.assertEqual(paid.status_code, 303)
+        with db.connect() as connection:
+            booking_id, = connection.execute("SELECT id FROM bookings WHERE slot_id = %s", (slot_id,)).fetchone()
+            fund_id, amount, balance = connection.execute(
+                """
+                SELECT f.id, e.amount_cents, f.balance_cents
+                FROM funding_entries AS e JOIN sponsor_funds AS f ON f.id = e.fund_id
+                WHERE e.booking_id = %s
+                """,
+                (booking_id,),
+            ).fetchone()
+
+        for account_id in (specialist_id, person_id):
+            response = self.admin_post(client, f"/admin/accounts/{account_id}/remove", confirmed="yes")
+            self.assertEqual(response.status_code, 409)
+            self.assertIn(f"резервация № {booking_id}", response.get_data(as_text=True))
+        with db.connect() as connection:
+            connection.execute(
+                """
+                UPDATE slots SET starts_at = now() - interval '5 minutes', ends_at = now() + interval '5 minutes'
+                WHERE id = %s
+                """,
+                (slot_id,),
+            )
+        self.assertEqual(self.admin_post(
+            client, f"/admin/accounts/{specialist_id}/remove", confirmed="yes",
+        ).status_code, 409)
+        self.assertEqual(specialist.get("/account").status_code, 200)
+        self.assertIn("Резервацията е потвърдена", person.get(paid.location).get_data(as_text=True))
+
+        with db.connect() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT balance_cents FROM sponsor_funds WHERE id = %s", (fund_id,),
+            ).fetchone(), (balance,))
+            connection.execute(
+                "UPDATE slots SET starts_at = %s, ends_at = %s WHERE id = %s",
+                (start, start + timedelta(hours=1), slot_id),
+            )
+
+        cancelled = specialist.post(f"/slots/{slot_id}/cancel", data={
+            "csrf_token": form_token(specialist.get("/slots")),
+            "confirmed": "yes",
+        })
+        self.assertEqual(cancelled.status_code, 303)
+        self.assertEqual(self.admin_post(
+            client, f"/admin/accounts/{specialist_id}/remove", confirmed="yes",
+        ).status_code, 303)
+        self.assertEqual(specialist.get("/slots").location, "/login")
+        self.assertIn("Резервацията е отменена", person.get(paid.location).get_data(as_text=True))
+        with db.connect() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT balance_cents FROM sponsor_funds WHERE id = %s", (fund_id,),
+            ).fetchone(), (balance + amount,))
 
     def test_removing_a_sponsor_preserves_the_fund_and_revokes_an_existing_session(self):
         sponsor = self.login("sponsor@dead-air.example")
