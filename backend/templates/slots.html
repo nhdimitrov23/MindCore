@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "funding_macros.html" import language_picker, status_label with context %}
+{% from "participant_reservations.html" import participant_price, reservation_list %}
 {% set english = language == "en" %}
 {% block language %}{{ language|default("bg") }}{% endblock %}
 {% block skip_label %}{{ 'Skip to content' if english else 'Към съдържанието' }}{% endblock %}
@@ -7,9 +8,6 @@
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
-{% macro participant_price(cents, label="Общо дължимо") %}
-  <p class="slot-prices"><span class="price-label">{{ label }}</span><strong>{{ cents|euro }}</strong></p>
-{% endmacro %}
 {% macro therapist_slot_list(items, empty_text, booking_types, delivery_labels) %}
   {% if items %}
     <ul class="slot-list">
@@ -177,45 +175,8 @@
           </section>
           <section class="workspace-section workspace-panel" aria-labelledby="reservations-heading">
             <h2 id="reservations-heading" tabindex="-1">Вашите резервации</h2>
-            {% if reservations %}
-              <ul class="slot-list">
-                {% for slot in reservations %}
-                  <li>
-                    <div class="slot-content">
-                      <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
-                      <p class="slot-specialist">{{ slot.specialist|specialist_display_name(slot.specialist_id) }}</p>
-                      <p>{{ delivery_labels[slot.delivery] }}{% if slot.delivery == 'in_person' and slot.office_address %} · {{ slot.city }}, {{ slot.office_address }}{% endif %}</p>
-                      {% if slot.delivery == 'in_person' and slot.office_directions %}<p>{{ slot.office_directions }}</p>{% endif %}
-                      {% if slot.delivery == 'in_person' and not slot.office_address and not slot.cancelled_at %}
-                        <p>Адресът не е записан. Потвърдете мястото в разговора със специалиста.</p>
-                      {% endif %}
-                      {% if slot.delivery == 'online' and not slot.cancelled_at %}<p>Уговорете връзката в разговора към резервацията.</p>{% endif %}
-                      <p class="slot-time">{{ slot.starts_at|slot_time }} – {{ slot.ends_at|slot_time }}</p>
-                      {% if slot.booking_id %}<p>Резервация № {{ slot.booking_id }}</p>{% endif %}
-                      {% if not slot.cancelled_at %}
-                        {{ participant_price(slot.person_charge_cents, "Сума при резервация") }}
-                      {% endif %}
-                    </div>
-                    <div class="slot-booked">
-                      {% if slot.cancelled_at %}
-                        <strong class="slot-state">Отменен от специалиста</strong>
-                        {% if slot.specialist_status == "active" %}
-                          <a href="{{ url_for('scheduling.request_time', specialist_id=slot.specialist_id) }}">Поискайте нов час от специалиста</a>
-                        {% endif %}
-                        {% if slot.starts_at > now_utc %}
-                          <a href="{{ url_for('slots.dashboard', other_than=slot.specialist_id, day=slot.utc_day, time=slot.utc_time, _anchor='available-heading') }}">Проверете други специалисти по същото време</a>
-                        {% endif %}
-                      {% else %}
-                        <strong class="slot-state">Резервиран</strong>
-                      {% endif %}
-                      {% if slot.booking_id %}<a href="{{ url_for('community.chat', booking_id=slot.booking_id) }}">Към разговора</a>{% endif %}
-                    </div>
-                  </li>
-                {% endfor %}
-              </ul>
-            {% else %}
-              <p class="empty-state">Все още нямате резервации.</p>
-            {% endif %}
+            {{ reservation_list(reservations, booking_types, delivery_labels, now_utc) }}
+            <p class="dashboard-links"><a href="{{ url_for('slots.reservation_history') }}">История на резервациите</a></p>
           </section>
         </div>
         <section class="workspace-section" aria-labelledby="types-heading">

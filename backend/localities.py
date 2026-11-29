@@ -2,9 +2,9 @@
 
 from unicodedata import normalize
 
-
 BURGAS = "Бургас"
-# The city center is from the bundled GeoNames reference data.
+# Burgas city center from the GeoNames Bulgaria export (28 November 2026), CC BY 4.0.
+# https://download.geonames.org/export/dump/ · https://creativecommons.org/licenses/by/4.0/
 BURGAS_CENTER = (42.50651, 27.46886)
 BURGAS_ALIASES = ("бургас", "burgas", "bourgas")
 # Missing locations are legacy profiles and use the current service area.

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "participant_reservations.html" import reservation_list %}
+{% block title %}История на резервациите · Mind Core{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <div class="workspace-intro" id="main-content" tabindex="-1">
+        <h1>История на резервациите</h1>
+        <p><a href="{{ url_for('slots.dashboard', _anchor='reservations-heading') }}">Към предстоящите резервации</a></p>
+      </div>
+      <section class="workspace-section workspace-panel" aria-label="Минали резервации">
+        {{ reservation_list(reservations, booking_types, delivery_labels, now_utc, history=true) }}
+        {% if page > 1 or has_next %}
+          <nav class="dashboard-links" aria-label="Страници от историята">
+            {% if page > 1 %}
+              <a href="{{ url_for('slots.reservation_history', page=page - 1) }}" rel="prev">Предишна страница</a>
+            {% endif %}
+            <span aria-current="page">Страница {{ page }}</span>
+            {% if has_next %}
+              <a href="{{ url_for('slots.reservation_history', page=page + 1) }}" rel="next">Следваща страница</a>
+            {% endif %}
+          </nav>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

@@ -25,7 +25,7 @@ from pydantic import (
     model_validator,
 )
 
-from backend import auth, db, localities, slots, support
+from backend import auth, course_support, db, localities, slots, support
 
 routes = Blueprint("checkout", __name__)
 VOUCHER_FEE = slots.PLATFORM_FEE_CENTS
@@ -183,11 +183,12 @@ def target(cursor, mode, item_id):
 
 def promotion(cursor, person_id, code, kind, scope, specialist_id, course_id=None):
     offer = cursor.execute(
-        """
+        f"""
         SELECT p.* FROM checkout_promotions AS p
         WHERE p.code = %s AND p.person_id = %s AND p.kind = %s
           AND p.active_until > clock_timestamp() AND p.scope IN (%s, 'both')
           AND (p.specialist_id IS NULL OR p.specialist_id = %s)
+          AND {course_support.OFFER_COURSE_AVAILABLE}
           AND NOT EXISTS (
               SELECT 1 FROM participant_support_requests AS r WHERE r.promotion_id = p.id
                 AND r.course_id IS NOT NULL AND r.course_id IS DISTINCT FROM %s::bigint
@@ -266,6 +267,7 @@ def render_courses(person, error=None, status=200, values=None):
             SELECT p.code, p.kind, p.scope, p.discount_percent, p.active_until, p.draw_budget_cents,
                    p.support_budget_cents, c.title AS supported_course, c.id AS supported_course_id,
                    p.active_until <= clock_timestamp() AS expired,
+                   r.course_unavailable_at IS NOT NULL AS unavailable,
                    NOT ({slots.VOUCHER_STILL_ELIGIBLE_FOR_HOLD}) AS ineligible,
                    EXISTS (
                        SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
@@ -280,7 +282,7 @@ def render_courses(person, error=None, status=200, values=None):
         ).fetchall()
         support_request = cursor.execute(
             """
-            SELECT r.status, c.title AS course_title
+            SELECT r.status, c.title AS course_title, r.course_unavailable_at IS NOT NULL AS unavailable
             FROM participant_support_requests AS r LEFT JOIN session_courses AS c ON c.id = r.course_id
             WHERE r.person_id = %s ORDER BY r.id DESC LIMIT 1
             """,
@@ -340,7 +342,8 @@ def request_support():
                 """
                 INSERT INTO participant_support_requests (person_id, course_id, budget_cents)
                 VALUES (%s, %s, %s)
-                ON CONFLICT (person_id) WHERE status = 'pending' DO NOTHING RETURNING id
+                ON CONFLICT (person_id) WHERE status = 'pending' AND course_unavailable_at IS NULL
+                DO NOTHING RETURNING id
                 """,
                 (person.id, course_id, fields.budget_cents),
             ).fetchone()
@@ -524,7 +527,8 @@ def render_admin_offers(error=None, status=200):
                    c.session_count, c.discount_percent
             FROM participant_support_requests AS r JOIN accounts AS a ON a.id = r.person_id
             LEFT JOIN session_courses AS c ON c.id = r.course_id
-            WHERE r.status = 'pending' AND a.role = 'person' AND a.status = 'active'
+            WHERE r.status = 'pending' AND r.course_unavailable_at IS NULL
+              AND a.role = 'person' AND a.status = 'active'
             ORDER BY r.submitted_at, r.id
             """
         ).fetchall()
@@ -558,15 +562,25 @@ def review_support(request_id):
 
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         requester = connection.execute(
-            "SELECT person_id FROM participant_support_requests WHERE id = %s", (request_id,)
+            "SELECT person_id, course_id FROM participant_support_requests WHERE id = %s", (request_id,)
         ).fetchone()
         if requester is None:
             abort(404)
-        person_id = requester[0]
+        person_id, course_id = requester
         if not support.lock_participant(connection, person_id):
             abort(409, "Профилът на участника вече е неактивен.")
+        course = None
+        if fields.decision == "approve" and course_id is not None:
+            # Removal locks the specialist before retiring the request. Use the same order.
+            try:
+                course = target(cursor, "course", course_id)
+            except CheckoutUnavailable as failure:
+                abort(409, str(failure))
         pending = cursor.execute(
-            "SELECT * FROM participant_support_requests WHERE id = %s AND status = 'pending' FOR UPDATE",
+            """
+            SELECT * FROM participant_support_requests
+            WHERE id = %s AND status = 'pending' AND course_unavailable_at IS NULL FOR UPDATE
+            """,
             (request_id,),
         ).fetchone()
         if pending is None:
@@ -577,9 +591,7 @@ def review_support(request_id):
             try:
                 if support.has_active_offer(connection, person_id):
                     raise CheckoutUnavailable("Участникът вече има активен код за подкрепа.")
-                course = None
-                if pending["course_id"] is not None:
-                    course = target(cursor, "course", pending["course_id"])
+                if course is not None:
                     if pending["budget_cents"] >= support.course_prices(course)[1]:
                         raise CheckoutUnavailable("Посоченият бюджет покрива текущата цена на пакета.")
                 elif slots.has_first_session_voucher(connection, person_id):

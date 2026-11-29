@@ -24,7 +24,7 @@ from pydantic import (
     model_validator,
 )
 
-from backend import auth, db, funding, localities
+from backend import auth, course_support, db, funding, localities
 
 routes = Blueprint("slots", __name__)
 BookingKind = Literal["standard", "reduced", "sponsored", "specialist_donated"]
@@ -48,6 +48,7 @@ BOOKING_TYPES = {
     "specialist_donated": Rates("Дарен от специалист", PLATFORM_FEE_CENTS, 0),
 }
 PUBLISHABLE_KINDS = ("standard", "reduced", "specialist_donated")
+RESERVATION_HISTORY_PAGE_SIZE = 20
 
 
 class InsufficientFunds(Exception):
@@ -96,6 +97,10 @@ class DirectoryFilters(BaseModel):
 
 class CancellationFields(BaseModel):
     confirmed: Literal["yes"]
+
+
+class ReservationHistoryFields(BaseModel):
+    page: int = Field(default=1, ge=1, le=1_000_000)
 
 
 class SlotFilters(BaseModel):
@@ -281,6 +286,19 @@ def month_openings(connection, filters, month, has_voucher):
         ))
 
 
+PARTICIPANT_RESERVATIONS = """
+    SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
+           a.display_name AS specialist, a.status AS specialist_status,
+           b.office_city AS city, b.office_address, b.office_directions,
+           b.id AS booking_id, b.person_charge_cents,
+           (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
+           to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
+    FROM bookings AS b JOIN slots AS s ON s.id = b.slot_id
+    JOIN accounts AS a ON a.id = s.specialist_id
+    WHERE b.person_id = %s
+"""
+
+
 def get_person_slots(account_id, filters, month):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         has_voucher = has_first_session_voucher(connection, account_id)
@@ -292,18 +310,9 @@ def get_person_slots(account_id, filters, month):
                 availability_parameters(filters, filters.day, filters.day, has_voucher),
             ).fetchall()
         reservations = cursor.execute(
-            """
-            SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.cancelled_at, s.specialist_id,
-                   a.display_name AS specialist, a.status AS specialist_status,
-                   b.office_city AS city, b.office_address, b.office_directions,
-                   b.id AS booking_id, b.person_charge_cents,
-                   (s.starts_at AT TIME ZONE 'UTC')::date AS utc_day,
-                   to_char(s.starts_at AT TIME ZONE 'UTC', 'HH24:MI') AS utc_time
-            FROM bookings AS b
-            JOIN slots AS s ON s.id = b.slot_id
-            JOIN accounts AS a ON a.id = s.specialist_id
-            WHERE b.person_id = %s
-            ORDER BY s.starts_at, b.id
+            PARTICIPANT_RESERVATIONS + """
+                AND s.ends_at > statement_timestamp()
+                ORDER BY s.starts_at, b.id
             """,
             (account_id,),
         ).fetchall()
@@ -420,6 +429,7 @@ def reserved_draw_budget(connection, *, excluding=None):
         WHERE COALESCE(p.support_budget_cents, p.draw_budget_cents) IS NOT NULL AND a.status = 'active'
           AND p.id IS DISTINCT FROM %s::bigint AND p.active_until > clock_timestamp()
           AND {VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
+          AND {course_support.OFFER_COURSE_AVAILABLE}
         """,
         (excluding,),
     ).fetchone()[0]
@@ -663,6 +673,30 @@ def dashboard():
     if account.role == "admin":
         return redirect(url_for("admin.dashboard"), code=303)
     return render_dashboard(account)
+
+
+@routes.get("/slots/history")
+def reservation_history():
+    account = auth.require_role("person")
+    try:
+        page = ReservationHistoryFields.model_validate(request.args.to_dict()).page
+    except ValidationError:
+        abort(400, "Изберете валидна страница от историята.")
+
+    limit = RESERVATION_HISTORY_PAGE_SIZE
+    with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        reservations = cursor.execute(
+            PARTICIPANT_RESERVATIONS + """
+                AND s.ends_at <= statement_timestamp()
+                ORDER BY s.starts_at DESC, b.id DESC
+                LIMIT %s OFFSET %s
+            """,
+            (account.id, limit + 1, (page - 1) * limit),
+        ).fetchall()
+    return render_template(
+        "reservation_history.html", reservations=reservations[:limit], page=page, has_next=len(reservations) > limit,
+        booking_types=BOOKING_TYPES, delivery_labels=auth.DELIVERY_LABELS, now_utc=datetime.now(UTC),
+    )
 
 
 @routes.get("/slots/calendar")

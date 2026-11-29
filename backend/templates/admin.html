@@ -298,6 +298,23 @@
                           <span class="form-status" role="status"></span>
                         </form>
                       </details>
+                      {% if account.role == "person" and account.status == "active" and account.unused_visits %}
+                        <details class="admin-details">
+                          <summary>Възстановете предплатени посещения</summary>
+                          <form class="form-stack" method="post" action="{{ url_for('admin.refund_participant_courses', account_id=account.id) }}"
+                                data-pending-message="Записване на възстановяването…">
+                            {{ csrf() }}
+                            <input type="hidden" name="expected_unused_visits" value="{{ account.unused_visits }}">
+                            <p>Участникът ще види демо възстановяването в закупените пакети.</p>
+                            <label class="form-check" for="confirm-refund-{{ account.id }}">
+                              <input type="checkbox" id="confirm-refund-{{ account.id }}" name="confirmed" value="yes" required>
+                              Потвърждавам възстановяването за {{ account.unused_visits }} неизползвани посещения.
+                            </label>
+                            <button class="action action-secondary" type="submit">Запишете възстановяването</button>
+                            <span class="form-status" role="status"></span>
+                          </form>
+                        </details>
+                      {% endif %}
                     {% endif %}
                   </td>
                 </tr>

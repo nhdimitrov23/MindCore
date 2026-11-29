@@ -63,12 +63,18 @@
                   <strong>Ваучер за първа среща · {{ voucher_fee|euro }} общо</strong>
                 {% elif offer.supported_course %}
                   <strong>{{ offer.support_budget_cents|euro }} отстъпка за {{ offer.supported_course }}</strong>
-                  {% if not offer.used and not offer.expired %}<p><a href="{{ url_for('checkout.course_page', course_id=offer.supported_course_id) }}">Към пакета</a></p>{% endif %}
+                  {% if not offer.used and not offer.expired and not offer.unavailable %}<p><a href="{{ url_for('checkout.course_page', course_id=offer.supported_course_id) }}">Към пакета</a></p>{% endif %}
                 {% else %}
                   <strong>Отстъпка {{ offer.discount_percent }}% {{ scopes[offer.scope] }}</strong>
                   {% if offer.draw_budget_cents %}<p>Максимална отстъпка {{ offer.draw_budget_cents|euro }}</p>{% endif %}
                 {% endif %}
-                <p>Валиден до {{ offer.active_until|slot_time }}{% if offer.used %} · Използван{% elif offer.expired %} · Изтекъл{% elif offer.ineligible %} · Неприложим след началото на първата среща{% endif %}</p>
+                <p>
+                  {% if offer.used %}Използван{% if offer.unavailable %} · Пакетът е недостъпен{% endif %}
+                  {% elif offer.unavailable %}Кодът е прекратен. Пакетът вече не е достъпен.
+                  {% elif offer.expired %}Изтекъл на {{ offer.active_until|slot_time }}
+                  {% elif offer.ineligible %}Неприложим след началото на първата среща
+                  {% else %}Валиден до {{ offer.active_until|slot_time }}{% endif %}
+                </p>
               </div>
               <code>{{ offer.code }}</code>
             </li>
@@ -84,14 +90,15 @@
       {% if support_request %}
         <p role="status">
           <strong>{{ support_request.course_title or "Първа среща" }}</strong> ·
-          {% if support_request.status == "pending" %}Заявката ви очаква преглед.
+          {% if support_request.unavailable %}Пакетът вече не е достъпен. Можете да заявите подкрепа отново.
+          {% elif support_request.status == "pending" %}Заявката ви очаква преглед.
           {% elif support_request.status == "approved" %}Заявката е одобрена. <a href="#offers">Вижте кода си</a>.
           {% else %}Заявката е отказана.{% endif %}
         </p>
       {% endif %}
       {% if active_offer %}
         <p>Вече имате активен код за подкрепа. <a href="#offers">Вижте кода и срока му</a>.</p>
-      {% elif not support_request or support_request.status != "pending" %}
+      {% elif not support_request or support_request.status != "pending" or support_request.unavailable %}
         {% if first_visit or courses %}
           <form method="post" action="{{ url_for('checkout.request_support', _anchor='support') }}" class="form-stack">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

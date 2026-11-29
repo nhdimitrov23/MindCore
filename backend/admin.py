@@ -22,7 +22,7 @@ from pydantic import (
     field_validator,
 )
 
-from backend import auth, course_refunds, db, slots
+from backend import auth, course_refunds, course_support, db, slots
 from backend.funding import MAX_BALANCE_CENTS, PARTNERSHIP_INTERESTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
@@ -48,6 +48,11 @@ class RemovalFields(BaseModel):
     confirmed: Literal["yes"]
     refund_courses: Literal["yes"] | None = None
     expected_unused_visits: int | None = Field(default=None, ge=1)
+
+
+class CourseRefundFields(BaseModel):
+    confirmed: Literal["yes"]
+    expected_unused_visits: int = Field(ge=1)
 
 
 class SponsorFields(auth.LoginFields, AmountFields):
@@ -126,9 +131,11 @@ def render_dashboard(error=None, status=200):
                    COALESCE(credits.unused_visits, 0) AS unused_visits
             FROM accounts AS a
             LEFT JOIN (
-                SELECT specialist_id, sum(unused_visits) AS unused_visits
-                FROM unused_course_orders GROUP BY specialist_id
-            ) AS credits ON credits.specialist_id = a.id
+                SELECT owner.account_id, sum(c.unused_visits) AS unused_visits
+                FROM unused_course_orders AS c
+                CROSS JOIN LATERAL (VALUES (c.person_id), (c.specialist_id)) AS owner(account_id)
+                GROUP BY owner.account_id
+            ) AS credits ON credits.account_id = a.id
             ORDER BY a.role, a.email
             """
         ).fetchall()
@@ -425,6 +432,40 @@ def adjust_budget(account_id):
     return success("Бюджетът е променен и корекцията е записана.")
 
 
+def refund_unused_visits(connection, outstanding, expected):
+    if expected != sum(order.unused_visits for order in outstanding):
+        abort(409, "Броят на посещенията се е променил. Презаредете панела и проверете отново.")
+    try:
+        return course_refunds.resolve(connection, outstanding, g.admin.id)
+    except course_refunds.BalanceOverflow:
+        abort(409, "Възстановяването надвишава допустимия баланс на фонд. Коригирайте бюджета.")
+
+
+@routes.post("/accounts/<int:account_id>/refund-courses")
+def refund_participant_courses(account_id):
+    account_id = target_id(account_id)
+    try:
+        fields = CourseRefundFields.model_validate(request.form.to_dict())
+    except ValidationError:
+        abort(400, "Потвърдете възстановяването на предплатените посещения.")
+
+    with db.connect() as connection:
+        owner = connection.execute(
+            """
+            SELECT id FROM accounts WHERE id = %s AND role = 'person' AND status = 'active'
+            FOR UPDATE
+            """,
+            (account_id,),
+        ).fetchone()
+        if owner is None:
+            abort(404, "Няма активен участник с този профил.")
+        if auth.unresolved_booking_id(connection, account_id) is not None:
+            abort(409, "Първо уредете предстоящите или текущите резервации на участника.")
+        outstanding = course_refunds.outstanding(connection, account_id, "person", lock=True)
+        visits = refund_unused_visits(connection, outstanding, fields.expected_unused_visits)
+    return success(f"Записано е демо възстановяване за {visits} посещения.")
+
+
 @routes.post("/accounts/<int:account_id>/remove")
 def remove_account(account_id):
     account_id = target_id(account_id)
@@ -464,17 +505,15 @@ def remove_account(account_id):
                     "Отменете часа през таблото на специалиста или изчакайте да приключи.",
                 )
 
-        if role == "specialist":
-            outstanding = course_refunds.outstanding(connection, account_id)
+        if role in ("person", "specialist"):
+            outstanding = course_refunds.outstanding(connection, account_id, role, lock=True)
             if outstanding and fields.refund_courses != "yes":
                 abort(409, "Профилът има неизползвани предплатени посещения. Потвърдете възстановяването им.")
             if outstanding:
-                if fields.expected_unused_visits != sum(order[3] for order in outstanding):
-                    abort(409, "Броят на посещенията се е променил. Презаредете панела и проверете отново.")
-                try:
-                    refunded_visits = course_refunds.resolve(connection, outstanding, g.admin.id)
-                except course_refunds.BalanceOverflow:
-                    abort(409, "Възстановяването надвишава допустимия баланс на фонд. Коригирайте бюджета.")
+                refunded_visits = refund_unused_visits(connection, outstanding, fields.expected_unused_visits)
+
+        if role == "specialist":
+            course_support.retire_specialist_requests(connection, account_id)
 
         connection.execute(
             """

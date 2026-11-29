@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from backend import slots
+from backend import course_support, slots
 
 
 class RequestFields(BaseModel):
@@ -49,6 +49,7 @@ def has_active_offer(connection, person_id):
         WHERE p.person_id = %s AND p.active_until > clock_timestamp()
           AND (p.support_budget_cents IS NOT NULL OR p.draw_budget_cents IS NOT NULL)
           AND {slots.VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
+          AND {course_support.OFFER_COURSE_AVAILABLE}
           AND NOT EXISTS (
               SELECT 1 FROM participant_orders AS o WHERE o.promotion_id = p.id
                 AND o.status = 'credited' AND o.released_at IS NULL

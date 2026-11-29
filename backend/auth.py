@@ -36,7 +36,7 @@ from pydantic import (
 )
 from werkzeug.exceptions import TooManyRequests
 
-from backend import course_refunds, db, localities
+from backend import course_refunds, course_support, db, localities
 
 routes = Blueprint("auth", __name__)
 COOKIE_NAME = "mind_core_session"
@@ -498,7 +498,11 @@ def get_profile(account_id):
         return cursor.execute(
             """
             SELECT a.email, p.city, p.office_address, p.latitude, p.longitude, p.qualification,
-                   p.delivery, p.office_directions, v.status AS volunteer_status
+                   p.delivery, p.office_directions, v.status AS volunteer_status,
+                   COALESCE((
+                       SELECT sum(credits.unused_visits) FROM unused_course_orders AS credits
+                       WHERE a.id = CASE WHEN a.role = 'specialist' THEN credits.specialist_id ELSE credits.person_id END
+                   ), 0) AS unused_visits
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             LEFT JOIN volunteer_applications AS v ON v.account_id = a.id AND a.role = 'person'
             WHERE a.id = %s
@@ -633,6 +637,7 @@ def render_account(account, *, profile=None, values=None, errors=None, settings_
         delivery_labels=DELIVERY_LABELS,
         map_center=localities.BURGAS_CENTER,
         email=saved_values.get("email", ""),
+        unused_visits=saved_values.get("unused_visits", 0),
         errors=errors,
         settings_error=settings_error,
     ), status
@@ -732,8 +737,10 @@ def update_account_settings(account, fields, digest, limit_bucket):
         else:
             if unresolved_booking_id(connection, account.id) is not None:
                 return "Профилът има предстоящ или текущ час. Уговорете отмяната му или изчакайте да приключи.", 409
-            if account.role == "specialist" and course_refunds.outstanding(connection, account.id):
+            if course_refunds.outstanding(connection, account.id, account.role):
                 return "Имате неизползвани предплатени посещения. Свържете се с администратора за възстановяване.", 409
+            if account.role == "specialist":
+                course_support.retire_specialist_requests(connection, account.id)
             connection.execute("UPDATE accounts SET status = 'disabled' WHERE id = %s", (account.id,))
 
         connection.execute("DELETE FROM web_sessions WHERE account_id = %s", (account.id,))

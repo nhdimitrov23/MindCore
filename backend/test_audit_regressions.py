@@ -214,3 +214,153 @@ class AuditRegressionTests(DatabaseTestCase):
             self.assertEqual(connection.execute(
                 "SELECT balance_cents FROM sponsor_funds WHERE id = %s", (fund_id,),
             ).fetchone(), (before + 2400,))
+
+    def test_closed_course_releases_approved_holds_and_unblocks_pending_replacements(self):
+        admin = self.login("audit-admin@mind-core.example")
+        old_specialist, specialist = self.account("specialist", "retiring-provider")
+        new_specialist, _ = self.account("specialist", "replacement-provider")
+        person_id, person = self.account("person", "retired-support")
+        pending_id, pending_person = self.account("person", "pending-support")
+        old_course, new_course = (
+            self.publish_course(admin, provider, title)
+            for provider, title in ((old_specialist, "Стар демо пакет"), (new_specialist, "Нов демо пакет"))
+        )
+        code = self.approve_support(admin, person, person_id, old_course, "50")
+        pending = self.post(
+            pending_person, "/checkout/support", "/checkout/courses", option=old_course, budget="50",
+        )
+        self.assertEqual(pending.status_code, 303)
+        with db.connect() as connection:
+            self.assertEqual(slots.reserved_draw_budget(connection), 1400)
+            self.assertTrue(support.has_active_offer(connection, person_id))
+
+        closed = self.post(specialist, "/account/settings/close", "/account",
+                           current_password=self.demo_password, confirmed="yes")
+        self.assertEqual(closed.status_code, 303)
+        with db.connect() as connection:
+            self.assertEqual(slots.reserved_draw_budget(connection), 0)
+            self.assertFalse(support.has_active_offer(connection, person_id))
+            requests = connection.execute(
+                """
+                SELECT status, course_unavailable_at IS NOT NULL FROM participant_support_requests
+                WHERE person_id IN (%s, %s) ORDER BY id
+                """, (person_id, pending_id),
+            ).fetchall()
+            self.assertEqual(requests, [("approved", True), ("pending", True)])
+
+        for client in (person, pending_person):
+            self.assertIn("Пакетът вече не е достъпен", client.get("/checkout/courses").get_data(as_text=True))
+            self.assertEqual(self.post(
+                client, "/checkout/support", "/checkout/courses", option=new_course, budget="50",
+            ).status_code, 303)
+
+        # An explicitly retired code stays unavailable even if a provider is restored out of band.
+        with db.connect() as connection:
+            connection.execute("UPDATE accounts SET status = 'active' WHERE id = %s", (old_specialist,))
+        self.assertEqual(prepare_checkout(person, f"/checkout/courses/{old_course}", discount=code)[0].status_code, 409)
+
+    def publish_course(self, admin, provider, title):
+        response = self.post(
+            admin, "/admin/checkout/courses", "/admin/checkout", title=title,
+            specialist_id=provider, session_count=2, discount_percent=20,
+        )
+        self.assertEqual(response.status_code, 303)
+        with db.connect() as connection:
+            return connection.execute(
+                "SELECT id FROM session_courses WHERE specialist_id = %s AND title = %s", (provider, title),
+            ).fetchone()[0]
+
+    def test_participant_closure_requires_resolution_and_split_refund_balances(self):
+        admin = self.login("audit-admin@mind-core.example")
+        specialist_id, _ = self.account("specialist", "split-provider")
+        person_id, person = self.account("person", "split-participant")
+        course_id = self.publish_course(admin, specialist_id, "Демо разделен пакет")
+        code = self.approve_support(admin, person, person_id, course_id, "31.99")
+        receipt = self.confirm_order(person, f"/checkout/courses/{course_id}", discount=code)
+        order_id = UUID(receipt.rsplit("/", 1)[-1])
+        slot_id = self.create_slot(specialist_id)
+        consumed_url = self.confirm_order(person, f"/checkout/slots/{slot_id}", credit_id=str(order_id))
+        self.advance_slot(slot_id, finished=True)
+
+        self.assertIn("Неизползвани предплатени посещения: <strong>1</strong>", person.get(
+            "/account"
+        ).get_data(as_text=True))
+        self.assertEqual(self.post(
+            person, "/account/settings/close", "/account", current_password=self.demo_password, confirmed="yes",
+        ).status_code, 409)
+        self.assertEqual(person.get("/account").status_code, 200)
+        remove = f"/admin/accounts/{person_id}/remove"
+        self.assertEqual(self.post(admin, remove, "/admin", confirmed="yes").status_code, 409)
+
+        path = f"/admin/accounts/{person_id}/refund-courses"
+        self.assertEqual(self.post(
+            admin, path, "/admin", confirmed="yes", expected_unused_visits=2,
+        ).status_code, 409)
+        fields = {"confirmed": "yes", "expected_unused_visits": 1}
+        self.assertEqual(self.post(admin, path, "/admin", **fields).status_code, 303)
+        self.assertEqual(self.post(admin, path, "/admin", **fields).status_code, 409)
+        self.assertIn("Възстановени посещения", person.get(receipt).get_data(as_text=True))
+        self.assertEqual(self.post(
+            person, "/account/settings/close", "/account", current_password=self.demo_password, confirmed="yes",
+        ).status_code, 303)
+        self.assertEqual(person.get("/account").location, "/login")
+        with db.connect() as connection:
+            paid_visit, = connection.execute(
+                "SELECT specialist_cents FROM participant_orders WHERE id = %s",
+                (UUID(consumed_url.rsplit("/", 1)[-1]),),
+            ).fetchone()
+            participant, sponsor = connection.execute(
+                """
+                SELECT r.participant_cents, sum(f.amount_cents) FROM course_refunds AS r
+                JOIN course_funding_refunds AS f ON f.order_id = r.order_id
+                WHERE r.order_id = %s GROUP BY r.order_id
+                """,
+                (order_id,),
+            ).fetchone()
+            self.assertEqual((paid_visit, participant, sponsor), (3200, 1600, 1600))
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM unused_course_orders WHERE id = %s", (order_id,),
+            ).fetchone())
+
+    def test_history_pages_show_only_the_signed_in_participants_past_appointments(self):
+        specialist_id, _ = self.account("specialist", "history-provider")
+        person_id, person = self.account("person", "history-participant")
+        _, other = self.account("person", "history-other")
+        next_slot = self.create_slot(specialist_id)
+        with db.connect() as connection:
+            upcoming_id, = connection.execute(
+                """
+                INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
+                VALUES (%s, %s, 4000, 4000) RETURNING id
+                """, (next_slot, person_id),
+            ).fetchone()
+            past = connection.execute(
+                """
+                WITH inserted AS (
+                    INSERT INTO slots (specialist_id, starts_at, ends_at, kind, cancelled_at)
+                    SELECT %s, now() - day * interval '1 day', now() - day * interval '1 day' + interval '1 hour',
+                           'standard', CASE WHEN day = 1 THEN now() - interval '2 days' END
+                    FROM generate_series(1, 22) AS day RETURNING id, starts_at
+                )
+                INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents)
+                SELECT id, %s, 4000, 4000 FROM inserted ORDER BY starts_at DESC RETURNING id
+                """, (specialist_id, person_id),
+            ).fetchall()
+        dashboard = person.get("/slots").get_data(as_text=True)
+        self.assertEqual(dashboard.count("Резервация № "), 1)
+        self.assertIn(f"Резервация № {upcoming_id}</p>", dashboard)
+        self.assertIn('href="/slots/history"', dashboard)
+
+        first = person.get("/slots/history").get_data(as_text=True)
+        second = person.get("/slots/history?page=2").get_data(as_text=True)
+        self.assertEqual(first.count("Резервация № "), 20)
+        self.assertEqual(second.count("Резервация № "), 2)
+        self.assertIn("Отменен от специалиста", first)
+        self.assertIn(f"Резервация № {past[0][0]}</p>", first)
+        self.assertIn(f"Резервация № {past[-1][0]}</p>", second)
+        self.assertNotIn(f"Резервация № {upcoming_id}</p>", first)
+        self.assertIn('rel="next"', first)
+        self.assertIn('rel="prev"', second)
+        self.assertNotIn('rel="next"', second)
+        self.assertEqual(person.get("/slots/history?page=0").status_code, 400)
+        self.assertIn("Все още нямате минали резервации", other.get("/slots/history").get_data(as_text=True))
