@@ -84,8 +84,7 @@ class ReservationTarget(BaseModel):
     slot_id: int = Field(ge=1, le=2**63 - 1)
 
 
-class DirectoryLocation(BaseModel):
-    city: str | None = Field(default=None, max_length=100)
+class DirectoryFilters(BaseModel):
     available: Literal["1"] | None = None
     delivery: Delivery | None = None
     profile: Literal["specialist", "volunteer"] = "specialist"
@@ -186,7 +185,9 @@ PERSON_SLOT_AVAILABILITY = f"""
     SELECT s.id, s.kind, s.delivery, s.starts_at, s.ends_at, s.specialist_id, a.display_name AS specialist,
            {FUNDED_SLOT} AS can_reserve
     FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
+    LEFT JOIN account_profiles AS p ON p.account_id = a.id
     WHERE a.role = 'specialist' AND a.status = 'active' AND {OPEN_SLOT}
+      AND ({localities.BURGAS_PROFILE})
       AND (%(has_voucher)s OR s.kind NOT IN ('specialist_donated', 'sponsored'))
       AND s.starts_at BETWEEN %(start)s AND %(end)s
       AND (%(kind)s::text IS NULL OR s.kind = %(kind)s)
@@ -550,12 +551,6 @@ def cancel_slot(specialist_id, slot_id):
             )
 
 
-def participant_city(account):
-    if account and account.role == "person":
-        return localities.find_city(auth.get_profile(account.id).get("city"))
-    return None
-
-
 def render_dashboard(account, error=None, code=200, values=None):
     visible_slots, reservations = [], []
     calendar = None
@@ -580,9 +575,8 @@ def render_dashboard(account, error=None, code=200, values=None):
         visible_slots, reservations, counts = get_person_slots(account.id, filters, month)
         calendar = month_calendar(month, today, counts)
         filter_values = filters.model_dump(mode="json", exclude_none=True)
-        city = participant_city(account)
-        therapists = localities.by_proximity(get_therapists(), city)
-        ranks = {office["id"]: rank for rank, office in enumerate(therapists)} if city else {}
+        therapists = get_therapists()
+        ranks = {office["id"]: rank for rank, office in enumerate(therapists)}
         grouped_slots = {}
         for slot in visible_slots:
             grouped_slots.setdefault(slot["specialist_id"], []).append(slot)
@@ -674,6 +668,7 @@ def get_therapists(*, available_only=False, delivery=None, specialist_id=None):
                    p.latitude::float8 AS latitude, p.longitude::float8 AS longitude
             FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE a.role = 'specialist' AND a.status = 'active'
+              AND ({localities.BURGAS_PROFILE})
               AND (%(specialist_id)s::bigint IS NULL OR a.id = %(specialist_id)s)
               AND (%(delivery)s::text IS NULL OR COALESCE(p.delivery, 'in_person') IN (%(delivery)s, 'both'))
               AND (NOT %(available_only)s OR EXISTS (
@@ -701,13 +696,23 @@ def specialist_profile(specialist_id):
 
 @routes.get("/therapists")
 def therapist_map():
+    return render_specialist_directory(show_map=True)
+
+
+@routes.get("/therapists/catalog")
+def specialist_catalog():
+    return render_specialist_directory(show_map=False)
+
+
+def render_specialist_directory(*, show_map):
     try:
-        filters = DirectoryLocation(
-            city=request.args.get("city"), available=request.args.get("available"),
-            delivery=request.args.get("delivery") or None, profile=request.args.get("profile") or "specialist",
+        filters = DirectoryFilters(
+            available=request.args.get("available"),
+            delivery=request.args.get("delivery") or None,
+            profile=(request.args.get("profile") or "specialist") if show_map else "specialist",
         )
     except ValidationError:
-        abort(400, "Проверете града, формата и вида на профила.")
+        abort(400, "Проверете формата и вида на профила.")
     if filters.profile == "volunteer":
         with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
             volunteers = cursor.execute(
@@ -719,29 +724,20 @@ def therapist_map():
                 """
             ).fetchall()
         return render_template("therapist_map.html", profile=filters.profile, volunteers=volunteers)
-    search = filters.city
-    if search is None:
-        city = participant_city(auth.current_account())
-    else:
-        search = search.strip()
-        city = localities.find_city(search)
-    offices = localities.by_proximity(
-        get_therapists(available_only=filters.available == "1", delivery=filters.delivery), city
-    )
+    offices = get_therapists(available_only=filters.available == "1", delivery=filters.delivery)
     pins = [
         {
-            "name": office["display_name"],
-            "address": ", ".join(filter(None, (office["city"], office["office_address"]))),
+            "name": auth.specialist_display_name(office["display_name"], office["id"]),
+            "address": office["office_address"],
             "directions": office.get("office_directions", ""),
             "point": [office["latitude"], office["longitude"]],
             "url": url_for("slots.specialist_profile", specialist_id=office["id"]),
         }
         for office in offices
         if office["office_address"] and office["latitude"] is not None and office["longitude"] is not None
-    ]
+    ] if show_map else []
     return render_template(
-        "therapist_map.html", offices=offices, pins=pins, city=city,
-        city_suggestions=localities.CITY_SUGGESTIONS, search=search, city_error=bool(search and not city),
+        "therapist_map.html", offices=offices, pins=pins, map_center=localities.BURGAS_CENTER, show_map=show_map,
         available=filters.available, delivery=filters.delivery, profile=filters.profile,
         delivery_labels=auth.DELIVERY_LABELS,
     )

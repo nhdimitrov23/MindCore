@@ -358,14 +358,7 @@ a {
   border-color: var(--ink);
 }
 
-.signup-city {
-  display: grid;
-  gap: 0.55rem;
-  inline-size: 100%;
-}
-
 .signup-form:not(:has(#role-volunteer:checked)) #volunteer-signup,
-.signup-form:has(#role-specialist:checked) .signup-city,
 .signup-form:has(#role-person:checked) .signup-adult-submit,
 .signup-form:has(#role-specialist:checked, #role-volunteer:checked) :is(.signup-age-check, .signup-participant-submit) {
   display: none;
@@ -679,7 +672,7 @@ a {
   margin: 0;
 }
 
-.city-search {
+.directory-filters {
   margin-block-end: 1rem;
 }
 
@@ -813,7 +806,8 @@ a {
   color: var(--static);
 }
 
-.chat-message-body {
+.chat-message-body,
+.matching-description {
   margin: 0.35rem 0 0;
   white-space: pre-wrap;
 }

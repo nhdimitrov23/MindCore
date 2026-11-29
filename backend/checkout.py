@@ -9,7 +9,7 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 from psycopg.rows import dict_row
 from pydantic import UUID4, BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
-from backend import auth, db, slots, support
+from backend import auth, db, localities, slots, support
 
 routes = Blueprint("checkout", __name__)
 VOUCHER_FEE = slots.PLATFORM_FEE_CENTS
@@ -103,10 +103,11 @@ class Price:
 
 def available_courses(cursor):
     return cursor.execute(
-        """
+        f"""
         SELECT c.*, a.display_name AS specialist FROM session_courses AS c
         JOIN accounts AS a ON a.id = c.specialist_id
-        WHERE a.role = 'specialist' AND a.status = 'active'
+        LEFT JOIN account_profiles AS p ON p.account_id = a.id
+        WHERE a.role = 'specialist' AND a.status = 'active' AND ({localities.BURGAS_PROFILE})
         ORDER BY c.title, c.id
         """
     ).fetchall()
@@ -134,13 +135,13 @@ def credits(cursor, person_id, specialist_id=None):
 def target(cursor, mode, item_id):
     if mode == "slot":
         item = cursor.execute(
-            """
+            f"""
             SELECT s.id, s.kind, s.delivery, s.starts_at, s.specialist_id, a.display_name AS specialist,
                    p.city, p.office_address, p.office_directions
             FROM slots AS s JOIN accounts AS a ON a.id = s.specialist_id
             LEFT JOIN account_profiles AS p ON p.account_id = a.id
             WHERE s.id = %s
-              AND a.role = 'specialist' AND a.status = 'active'
+              AND a.role = 'specialist' AND a.status = 'active' AND ({localities.BURGAS_PROFILE})
               AND s.cancelled_at IS NULL AND s.starts_at > clock_timestamp()
               AND NOT EXISTS (SELECT 1 FROM bookings WHERE slot_id = s.id)
             """,
@@ -148,10 +149,11 @@ def target(cursor, mode, item_id):
         ).fetchone()
     else:
         item = cursor.execute(
-            """
+            f"""
             SELECT c.*, a.display_name AS specialist FROM session_courses AS c
             JOIN accounts AS a ON a.id = c.specialist_id
-            WHERE c.id = %s AND a.role = 'specialist' AND a.status = 'active'
+            LEFT JOIN account_profiles AS p ON p.account_id = a.id
+            WHERE c.id = %s AND a.role = 'specialist' AND a.status = 'active' AND ({localities.BURGAS_PROFILE})
             FOR SHARE OF a
             """,
             (item_id,),
@@ -279,7 +281,12 @@ def render_courses(person, error=None, status=200, values=None):
 
 @routes.get("/checkout/courses")
 def courses():
-    return render_courses(auth.require_role("person"))
+    account = auth.current_account()
+    if account and account.role == "person" and account.status == "active":
+        return render_courses(account)
+    return render_template(
+        "financial_support.html", can_sign_in=account is None, voucher_fee=VOUCHER_FEE,
+    )
 
 
 @routes.post("/checkout/support")

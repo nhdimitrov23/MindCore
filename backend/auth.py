@@ -47,6 +47,17 @@ CityName = Annotated[
 DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
 ]
+SPECIALIST_ROLE_LABELS = {"специалист", "терапевт", "specialist", "therapist", "terapevt"}
+
+
+def lacks_specialist_name(value):
+    return not value.strip() or value.strip().casefold() in SPECIALIST_ROLE_LABELS
+
+
+def specialist_display_name(value, account_id):
+    return f"Профил № {account_id}" if lacks_specialist_name(value) else value
+
+
 VOLUNTEER_AVAILABILITY = {
     "weekdays": "Делнични дни",
     "evenings": "Вечери",
@@ -96,13 +107,18 @@ class SignupFields(LoginFields):
     display_name: DisplayName
     age_confirmed: Literal["yes"]
     role: Literal["person", "specialist", "volunteer"] = "person"
-    city: CityName = ""
 
     @field_validator("role", mode="before")
     @classmethod
     def legacy_participant_role(cls, value):
         # Before role selection, signup ignored this field and always created a participant.
         return "person" if value == "sponsor" else value
+
+    @model_validator(mode="after")
+    def require_specialist_name(self):
+        if self.role == "specialist" and lacks_specialist_name(self.display_name):
+            raise ValueError("Enter a name for the specialist profile.")
+        return self
 
 
 class VolunteerFields(BaseModel):
@@ -148,7 +164,14 @@ class ClosureSettings(SettingsFields):
 
 class ProfileFields(BaseModel):
     display_name: DisplayName
-    city: CityName = ""
+    city: Literal["Бургас"] = localities.BURGAS
+
+    @field_validator("city", mode="before")
+    @classmethod
+    def fixed_city(cls, value):
+        if not value or (isinstance(value, str) and localities.name_key(value) in localities.BURGAS_ALIASES):
+            return localities.BURGAS
+        return value
 
 
 def optional_coordinate(value):
@@ -158,9 +181,6 @@ def optional_coordinate(value):
 
 
 class SpecialistProfileFields(ProfileFields):
-    city: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=PROFILE_TEXT_PATTERN)
-    ] = Field()
     office_address: Annotated[
         str, StringConstraints(strip_whitespace=True, max_length=240, pattern=PROFILE_TEXT_PATTERN)
     ] = ""
@@ -173,6 +193,13 @@ class SpecialistProfileFields(ProfileFields):
     ]
     latitude: Annotated[Decimal | None, Field(ge=-90, le=90), BeforeValidator(optional_coordinate)] = None
     longitude: Annotated[Decimal | None, Field(ge=-180, le=180), BeforeValidator(optional_coordinate)] = None
+
+    @field_validator("display_name")
+    @classmethod
+    def require_specialist_name(cls, value):
+        if lacks_specialist_name(value):
+            raise ValueError("Enter a name for the specialist profile.")
+        return value
 
     @model_validator(mode="before")
     @classmethod
@@ -358,7 +385,7 @@ def insert_volunteer_application(connection, account_id, fields):
     )
 
 
-def create_account(email, password, display_name, role, city="", volunteer=None):
+def create_account(email, password, display_name, role, volunteer=None):
     enforce_auth_limit("signup", email)
     password_hash = db.hash_password(password)
     status = "pending" if role == "specialist" else "active"
@@ -372,10 +399,10 @@ def create_account(email, password, display_name, role, city="", volunteer=None)
             """,
             (email, display_name, role, password_hash, status),
         ).fetchone()
-        if created is not None and role == "person" and city:
+        if created is not None and role == "person":
             connection.execute(
                 "INSERT INTO account_profiles (account_id, city) VALUES (%s, %s)",
-                (created[0], city),
+                (created[0], localities.BURGAS),
             )
         if created is not None and volunteer is not None:
             insert_volunteer_application(connection, created[0], volunteer)
@@ -387,15 +414,12 @@ def signup():
         return render_template(
             "signup.html",
             role=request.args.get("role", "person"),
-            city_suggestions=localities.CITY_SUGGESTIONS,
             availability_labels=VOLUNTEER_AVAILABILITY,
             volunteer_values={},
         )
 
     form = request.form.to_dict()
     selected_role = form.get("role")
-    if selected_role == "specialist":
-        form.pop("city", None)
     confirmation_key = "adult_attestation" if selected_role in ("specialist", "volunteer") else "age_confirmed"
     confirmations = request.form.getlist(confirmation_key)
     confirmation = confirmations[0] if len(confirmations) == 1 else ""
@@ -407,15 +431,14 @@ def signup():
     except ValidationError as error:
         messages = {
             "age_confirmed": "Сайтът е само за хора на 18 и повече години.",
-            "display_name": "Въведете име до 100 знака.",
+            "display_name": "Въведете името, което искате да се показва в профила ви.",
             "email": "Въведете валиден имейл.",
             "password": "Паролата трябва да е поне 8 знака.",
             "role": "Изберете тип профил.",
-            "city": "Въведете град до 100 знака без контролни символи.",
             **VOLUNTEER_ERRORS,
         }
         failed = error.errors(include_url=False, include_context=False, include_input=False)
-        invalid_fields = {failure["loc"][0] for failure in failed}
+        invalid_fields = {failure["loc"][0] if failure["loc"] else "display_name" for failure in failed}
         first_message = next(message for field, message in messages.items() if field in invalid_fields)
         return render_template(
             "signup.html",
@@ -424,17 +447,12 @@ def signup():
             age_confirmed=form.get("age_confirmed") == "yes",
             role=selected_role,
             display_name=form.get("display_name", "")[:100],
-            city=form.get("city", "")[:100],
-            city_invalid="city" in invalid_fields,
             volunteer_values=volunteer_form_values(form),
             availability_labels=VOLUNTEER_AVAILABILITY,
-            city_suggestions=localities.CITY_SUGGESTIONS,
         ), 400
 
-    matched_city = localities.find_city(fields.city)
-    city = matched_city.name if matched_city else fields.city
     role = "person" if volunteer else fields.role
-    create_account(fields.email, fields.password, fields.display_name, role, city, volunteer)
+    create_account(fields.email, fields.password, fields.display_name, role, volunteer)
     flash(
         "За нов профил използвайте паролата от регистрацията. "
         "Ако вече имате профил, използвайте досегашната си парола.",
@@ -533,12 +551,14 @@ def account():
 
     values = request.form.to_dict()
     profile_fields = SpecialistProfileFields if current.role == "specialist" else ProfileFields
+    if current.role == "person":
+        values.pop("city", None)
     try:
         fields = profile_fields.model_validate(values)
     except ValidationError as error:
         messages = {
-            "display_name": "Въведете име до 100 знака.",
-            "city": "Проверете името на града. Допустими са до 100 знака.",
+            "display_name": "Въведете името, което искате да се показва в профила ви.",
+            "city": "Присъствени срещи се предлагат само в Бургас.",
             "office_address": "Проверете адреса на кабинета. Допустими са до 240 знака.",
             "office_directions": "Въведете указания до 240 знака.",
             "delivery": "Изберете формат на срещите.",
@@ -575,9 +595,11 @@ def render_account(account, *, profile=None, values=None, errors=None, settings_
         account=account,
         values=editor_values if values is None else values,
         approved_profile={**saved_values, "display_name": account.display_name},
+        needs_specialist_name=account.role == "specialist" and lacks_specialist_name(account.display_name),
         volunteer_status=saved_values.get("volunteer_status"),
         review=review,
         delivery_labels=DELIVERY_LABELS,
+        map_center=localities.BURGAS_CENTER,
         email=saved_values.get("email", ""),
         errors=errors,
         settings_error=settings_error,
@@ -695,7 +717,11 @@ def login():
     session.clear()
     filter_keys = ("day", "kind", "specialist", "time", "other_than", "delivery")
     filters = {key: request.args[key] for key in filter_keys if key in request.args}
-    response = redirect(url_for("slots.dashboard", **filters), code=303)
+    if request.args.get("continue_to") == "support":
+        destination = url_for("checkout.courses", _anchor="support")
+    else:
+        destination = url_for("slots.dashboard", **filters)
+    response = redirect(destination, code=303)
     response.set_cookie(
         COOKIE_NAME,
         token,

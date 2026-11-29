@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from backend import auth, db, slots
+from backend import auth, db, localities, slots
 
 routes = Blueprint("scheduling", __name__, url_prefix="/schedule-requests")
 Identifier = Annotated[int, Field(ge=1, le=2**63 - 1)]
@@ -145,7 +145,10 @@ def request_time(specialist_id):
 
     with db.connect() as connection:
         specialist = connection.execute(
-            "SELECT display_name FROM accounts WHERE id = %s AND role = 'specialist' AND status = 'active'",
+            f"""
+            SELECT a.display_name FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
+            WHERE a.id = %s AND a.role = 'specialist' AND a.status = 'active' AND ({localities.BURGAS_PROFILE})
+            """,
             (specialist_id,),
         ).fetchone()
         if specialist is None:
@@ -202,7 +205,8 @@ def request_time(specialist_id):
                     return redirect(url_for("scheduling.index"), code=303)
 
     return render_template(
-        "scheduling.html", account=account, specialist_id=specialist_id, specialist_name=specialist[0],
+        "scheduling.html", account=account, specialist_id=specialist_id,
+        specialist_name=auth.specialist_display_name(specialist[0], specialist_id),
         preferred_at=preferred_at, error=error,
     ), status
 

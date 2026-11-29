@@ -108,7 +108,7 @@ class DatabaseTests(DatabaseTestCase):
             "password": longer_password,
         }).status_code, 303)
 
-    def test_participant_signup_saves_city_and_preserves_it_on_duplicate_signup(self):
+    def test_participant_signup_uses_burgas_without_asking_for_a_city(self):
         client = app.test_client()
         email = f"city-{uuid4().hex}@dead-air.example"
         password = secrets.token_urlsafe(12)
@@ -119,10 +119,8 @@ class DatabaseTests(DatabaseTestCase):
             "age_confirmed": "yes",
             "display_name": "Демо Участник",
         }
-        invalid = client.post("/signup", data={**fields, "city": "x" * 101})
-        self.assertEqual(invalid.status_code, 400)
-        self.assertIn('aria-invalid="true"', invalid.get_data(as_text=True))
-        first = client.post("/signup", data={**fields, "city": "  Burgas  "})
+        self.assertNotIn('name="city"', client.get("/signup").get_data(as_text=True))
+        first = client.post("/signup", data={**fields, "city": "София"})
         duplicate = client.post("/signup", data={**fields, "city": "Варна"})
         self.assertEqual((first.status_code, first.location), (303, "/login"))
         self.assertEqual((duplicate.status_code, duplicate.location), (303, "/login"))
@@ -142,7 +140,7 @@ class DatabaseTests(DatabaseTestCase):
         }).status_code, 303)
         directory = client.get("/therapists")
         self.assertEqual(directory.status_code, 200)
-        self.assertRegex(directory.get_data(as_text=True), r'id="browse-city"[^>]+value="Бургас"')
+        self.assertNotIn('name="city"', directory.get_data(as_text=True))
 
 
     def test_rejects_a_url_for_the_wrong_database(self):

@@ -189,7 +189,7 @@ class AdminDatabaseTests(DatabaseTestCase):
             review_id = connection.execute(
                 """
                 INSERT INTO specialist_profile_reviews (account_id, details)
-                VALUES (%s, '{"display_name":"Демо кандидат","city":"Демо град","office_address":"Демо адрес",
+                VALUES (%s, '{"display_name":"Демо кандидат","city":"Бургас","office_address":"Демо адрес",
                     "qualification":"Демо квалификация","delivery":"in_person","latitude":null}')
                 RETURNING id
                 """,

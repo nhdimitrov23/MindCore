@@ -9,7 +9,7 @@
       </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
         <h1>Стандартни и намалени часове</h1>
-        <p>Изберете вид, за да видите свободните часове. Сумите са предложени и през платформата не се извършват плащания.</p>
+        <p>Изберете вид, за да видите свободните часове. Сумите са предложени, а плащанията се симулират в Dead Air.</p>
       </div>
       <div class="session-options">
         {% for kind, rates in choices.items() %}
@@ -28,7 +28,7 @@
       <section class="workspace-section workspace-panel" aria-labelledby="session-support">
         <h2 id="session-support">Ако цената надвишава бюджета ви</h2>
         <p>От профила си можете да заявите подкрепа за първа среща с ваучер за 1 € или отстъпка за пакет от посещения.</p>
-        <a class="action action-secondary" href="{{ url_for('slots.dashboard') }}">Към часовете и подкрепата</a>
+        <a class="action action-secondary" href="{{ url_for('checkout.courses', _anchor='support') }}">Вижте ваучерите и отстъпките</a>
       </section>
     </div>
   </main>

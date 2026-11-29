@@ -12,7 +12,7 @@
       </header>
       <section id="main-content" tabindex="-1" aria-labelledby="signup-heading">
         <h1 id="signup-heading">Регистрация</h1>
-        <p>За демото използвайте измислени данни.</p>
+        <p>Dead Air е за хора в Бургас. За демото използвайте измислени данни.</p>
         {% if error %}<p class="form-error" id="signup-error" role="alert" tabindex="-1" data-form-error>{{ error }}</p>{% endif %}
         <form class="form-stack signup-form" method="post" novalidate data-pending-message="Създаване на профил…">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -46,17 +46,6 @@
           <label for="password">Парола</label>
           <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint" required>
           <span class="password-hint" id="password-hint">Поне 8 знака.</span>
-          <div class="signup-city">
-            <label for="signup-city">Град (по желание)</label>
-            <input id="signup-city" name="city" value="{{ city|default('') }}" maxlength="100"
-                   list="signup-cities" autocomplete="address-level2"
-                   aria-describedby="signup-city-hint{% if city_invalid %} signup-error{% endif %}"
-                   {% if city_invalid %}aria-invalid="true"{% endif %}>
-            <datalist id="signup-cities">
-              {% for name in city_suggestions %}<option value="{{ name }}"></option>{% endfor %}
-            </datalist>
-            <small id="signup-city-hint">Градът настройва картата и подреждането на специалистите по близост.</small>
-          </div>
           <label class="form-check signup-age-check" for="age-confirmed">
             <input id="age-confirmed" name="age_confirmed" type="checkbox" value="yes"{% if age_confirmed %} checked{% endif %} required>
             Навършил/а съм 18 години

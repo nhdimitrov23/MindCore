@@ -60,12 +60,8 @@
           <label for="display-name">Име</label>
           <input id="display-name" name="display_name" value="{{ values.display_name|default('') }}"
                  autocomplete="name" maxlength="100" required{% if errors and 'display_name' in errors %} aria-invalid="true"{% endif %}>
-          <label for="city">Град{% if not specialist %} (по желание){% endif %}</label>
-          <input id="city" name="city" value="{{ values.city|default('') }}" maxlength="100"
-                 {% if specialist %}required{% else %}aria-describedby="participant-city-hint"{% endif %}
-                 {% if errors and 'city' in errors %}aria-invalid="true"{% endif %}>
-          {% if not specialist %}
-            <small id="participant-city-hint">Използваме града за подреждане на специалистите и за началния изглед на картата.</small>
+          {% if needs_specialist_name %}
+            <p>Добавете името си и изпратете профила за преглед, за да се вижда името ви в каталога и при резервация.</p>
           {% endif %}
           {% if specialist %}
             <label for="qualification">Квалификация</label>
@@ -78,7 +74,7 @@
               {% endfor %}
             </select>
             <fieldset id="office-fields" class="form-stack">
-            <legend>Кабинет за присъствени срещи</legend>
+            <legend>Кабинет в Бургас</legend>
             <label for="office-address">Публичен адрес на кабинета</label>
             <input id="office-address" name="office_address" value="{{ values.office_address|default('') }}"
                    aria-describedby="office-address-hint" maxlength="240"
@@ -101,7 +97,7 @@
               <button class="action" type="button" id="clear-office-pin" hidden>Премахнете маркера</button>
             </div>
             <p id="office-map-status" role="status"></p>
-            <div id="office-map" role="region" aria-label="Карта за избор на кабинет" aria-describedby="office-map-hint" tabindex="0" hidden></div>
+            <div id="office-map" data-map-center="{{ map_center|tojson|forceescape }}" role="region" aria-label="Карта за избор на кабинет" aria-describedby="office-map-hint" tabindex="0" hidden></div>
             <div class="office-map-actions" hidden>
               <button class="action" type="button" id="select-office-center">Изберете мястото в центъра</button>
             </div>

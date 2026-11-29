@@ -11,8 +11,8 @@ mapButton.addEventListener("click", async () => {
     mapPanel.hidden = false;
     const center = JSON.parse(document.querySelector("#therapist-map-center").textContent);
     const map = createStreetMap(mapPanel, {
-      center: center ?? undefined,
-      zoom: center ? 12 : undefined,
+      center,
+      zoom: 12,
       onTileError: () => {
         mapStatus.textContent = "Част от картата не се зареди. Специалистите са в списъка по-долу.";
       },
@@ -27,7 +27,7 @@ mapButton.addEventListener("click", async () => {
       address.textContent = pin.address;
       const link = document.createElement("a");
       link.href = pin.url;
-      link.textContent = "Свободни часове";
+      link.textContent = "Към профила";
       popup.append(title, address, link);
       if (pin.directions) {
         const directions = document.createElement("p");
@@ -35,11 +35,6 @@ mapButton.addEventListener("click", async () => {
         popup.insertBefore(directions, link);
       }
       window.L.marker(pin.point, { alt: pin.name, title: pin.name }).addTo(map).bindPopup(popup);
-    }
-    if (!center && pins.length === 1) {
-      map.setView(pins[0].point, 13);
-    } else if (!center && pins.length > 1) {
-      map.fitBounds(pins.map(pin => pin.point), { padding: [25, 25], maxZoom: 13 });
     }
     mapButton.hidden = true;
     mapPanel.focus();

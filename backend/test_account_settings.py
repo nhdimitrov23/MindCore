@@ -161,5 +161,37 @@ class AccountSettingsTests(DatabaseTestCase):
         for name in (booked_email, unfunded_email):
             self.assertIn(name, all_offices)
             self.assertNotIn(name, filtered)
-        self.assertIn("available=1", filtered)
+        self.assertIn('name="available" type="checkbox" value="1" checked', filtered)
         self.assertEqual(client.get("/therapists?available=maybe").status_code, 400)
+
+
+    def test_burgas_scope_is_enforced_in_catalog_calendar_and_checkout(self):
+        local_id, local_email = self.make_account("specialist")
+        elsewhere_id, elsewhere_email = self.make_account("specialist")
+        _, person_email = self.make_account("person")
+        self.make_slot(local_id, "standard")
+        outside_slot = self.make_slot(elsewhere_id, "standard")
+        with db.connect() as connection:
+            for specialist_id, city in ((local_id, "  Burgas  "), (elsewhere_id, "Варна")):
+                connection.execute(
+                    "INSERT INTO account_profiles (account_id, city) VALUES (%s, %s)",
+                    (specialist_id, city),
+                )
+            day, = connection.execute(
+                "SELECT (starts_at AT TIME ZONE 'UTC')::date FROM slots WHERE id = %s", (outside_slot,),
+            ).fetchone()
+        client = app.test_client()
+        for path in ("/therapists?city=Варна", "/therapists/catalog"):
+            page = client.get(path).get_data(as_text=True)
+            self.assertIn(local_email, page)
+            self.assertNotIn(elsewhere_email, page)
+            self.assertNotIn('name="city"', page)
+        self.assertEqual(client.get(f"/therapists/{elsewhere_id}").status_code, 404)
+        signed_in = client.post("/login", data={
+            "email": person_email, "password": self.demo_password,
+            "csrf_token": form_token(client.get("/login")),
+        })
+        self.assertEqual(signed_in.status_code, 303)
+        self.assertNotIn(elsewhere_email, client.get(f"/slots?day={day}").get_data(as_text=True))
+        self.assertEqual(client.get(f"/checkout/slots/{outside_slot}").status_code, 409)
+        self.assertEqual(client.get(f"/schedule-requests/therapists/{elsewhere_id}").status_code, 404)

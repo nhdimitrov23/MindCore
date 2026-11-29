@@ -1,8 +1,10 @@
 ## Current product revision
 
-- The BURZUM homepage highlights lower-cost routes and faster access to available slots. The guide, specialist directory and public profiles explain how to choose a specialist.
+- Signup, profile editing and discovery use Burgas as the only service area. The catalogue, map and new booking paths exclude specialists with an explicitly non-local profile. Approved public names appear in the booking menu. Legacy generic labels fall back to a profile number until a name is approved.
+
+- The BURZUM homepage highlights lower-cost routes and faster access to available slots. The public catalogue links profiles to bookable hours, with office mapping available in a separate view. The session prices page links directly to first-session vouchers and course discounts.
 - Participants can request private affordability support for a first session or a course. The team approves requests against an available simulated pool. Standard and reduced sessions are €40 and €20. The first-session voucher is the only reason for the €1 fee, including when a session is donated.
-- Participants can post a private, structured topic under a random request number, review offers, and accept or decline them. Approved volunteer applicants can offer practical guidance. Booking chat stores messages for the two people on a reservation and refreshes on request.
+- Participants can choose a therapy topic and share a short fictional description with approved specialists under a random request number. They can review a profile before accepting or declining an offer. Closing the request removes the description. Apply migration 021 before testing the revised workflow. Existing platform-navigation requests remain available to approved volunteers. Booking chat stores messages for the two people on a reservation and refreshes on request.
 - Public donation and partnership pages share a common funding ledger and an admin-only inquiry inbox. Online processing remains simulated. In hosted mode the public donation page directs donors to the partnership form.
 - Run `python -m backend.db migrate` before using the revised app. Pending migrations preserve booking records and grandfather existing issued codes. Follow the [README](../README.md) for setup and the sponsored booking walkthrough.
 

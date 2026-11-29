@@ -25,7 +25,7 @@ async function loadLeaflet() {
   }
 }
 
-function createStreetMap(panel, { center = [42.73, 25.48], zoom = 7, onTileError }) {
+function createStreetMap(panel, { center, zoom, onTileError }) {
   const map = window.L.map(panel, {
     scrollWheelZoom: false,
     zoomAnimation: false,

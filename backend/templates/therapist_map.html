@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Каталог · Dead Air{% endblock %}
+{% set map_view = show_map and profile != 'volunteer' %}
+{% set directory_endpoint = 'slots.therapist_map' if map_view else 'slots.specialist_catalog' %}
+{% set heading = 'Доброволци' if profile == 'volunteer' else ('Карта на специалистите в Бургас' if map_view else 'Каталог на специалистите в Бургас') %}
+{% block title %}{{ heading }} · Dead Air{% endblock %}
 {% block scripts %}
-  {% if profile != 'volunteer' %}
+  {% if map_view %}
   <script src="{{ url_for('static', filename='street_map.js') }}" defer></script>
   <script src="{{ url_for('static', filename='therapist_map.js') }}" defer></script>
   {% endif %}
@@ -14,9 +17,13 @@
         <a href="{{ url_for('slots.dashboard') }}">Към часовете</a>
       </header>
       <div id="main-content" class="workspace-intro" tabindex="-1">
-        <h1>{{ 'Доброволци' if profile == 'volunteer' else 'Карта на специалистите' }}</h1>
-        <nav class="dashboard-links" aria-label="Вид на профила">
-          <a href="{{ url_for('slots.therapist_map') }}"{% if profile != 'volunteer' %} aria-current="page"{% endif %}>Специалисти</a>
+        <h1>{{ heading }}</h1>
+        {% if not show_map and profile == 'specialist' %}
+          <p>Сравнете квалификацията и формата на срещите. Отворете профил и изберете свободен час.</p>
+        {% endif %}
+        <nav class="dashboard-links" aria-label="Разглеждане на профили">
+          <a href="{{ url_for('slots.specialist_catalog') }}"{% if not show_map and profile == 'specialist' %} aria-current="page"{% endif %}>Каталог</a>
+          <a href="{{ url_for('slots.therapist_map') }}"{% if map_view %} aria-current="page"{% endif %}>Карта</a>
           <a href="{{ url_for('slots.therapist_map', profile='volunteer') }}"{% if profile == 'volunteer' %} aria-current="page"{% endif %}>Доброволци</a>
         </nav>
       </div>
@@ -40,17 +47,7 @@
         </section>
       {% else %}
       <div class="workspace-panel">
-        <form class="form-stack city-search" method="get" action="{{ url_for('slots.therapist_map') }}" aria-label="Търсене на специалисти">
-          <label for="browse-city">Град</label>
-          <input id="browse-city" name="city" type="search" list="browse-cities" maxlength="100"
-                 value="{{ city.name if city else (search or '') }}" autocomplete="off"
-                 {% if city_error %}aria-invalid="true" aria-describedby="unknown-city"{% endif %}>
-          <datalist id="browse-cities">
-            {% for suggestion in city_suggestions %}<option value="{{ suggestion }}"></option>{% endfor %}
-          </datalist>
-          {% if city_error %}
-            <p id="unknown-city" class="form-error" role="alert">Градът не е намерен. Опитайте с име от списъка.</p>
-          {% endif %}
+        <form class="form-stack directory-filters" method="get" action="{{ url_for(directory_endpoint) }}" aria-label="Търсене на специалисти">
           <label for="browse-delivery">Формат на срещите</label>
           <select id="browse-delivery" name="delivery">
             <option value="">Всички формати</option>
@@ -64,44 +61,42 @@
           </label>
           <div class="filter-actions">
             <button class="action action-secondary" type="submit">Приложете филтрите</button>
-            {% if city or search %}
-              <a href="{{ url_for('slots.therapist_map', city='', available=available, delivery=delivery) }}">Всички градове</a>
-            {% endif %}
+            {% if available or delivery %}<a href="{{ url_for(directory_endpoint) }}">Изчистете филтрите</a>{% endif %}
           </div>
         </form>
+        {% if map_view %}
         <button class="action action-primary" type="button" id="load-therapist-map" hidden>Заредете интерактивната карта</button>
         <p id="therapist-map-status" role="status"></p>
         <div id="therapist-map" tabindex="-1" aria-label="Карта на кабинетите по градове" hidden></div>
         <p class="map-attribution"><a href="https://www.openstreetmap.org/">OpenStreetMap</a> ·
-          Данни за градовете: <a href="https://www.geonames.org/">GeoNames</a>
+          Център на картата: <a href="https://www.geonames.org/">GeoNames</a>
           (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p>
         <script type="application/json" id="therapist-pins">{{ pins|tojson }}</script>
-        <script type="application/json" id="therapist-map-center">{{ (city.point if city else none)|tojson }}</script>
+        <script type="application/json" id="therapist-map-center">{{ map_center|tojson }}</script>
+        {% endif %}
       </div>
       <section class="workspace-section" aria-labelledby="office-heading">
         <h2 id="office-heading">Одобрени специалисти</h2>
-        {% if city %}<p>Първо в {{ city.name }}, след това по приблизителна близост до центъра на града.</p>{% endif %}
         {% if offices %}
           <ul class="slot-list">
             {% for office in offices %}
               <li>
                 <div class="slot-content">
-                  <strong><a href="{{ url_for('slots.specialist_profile', specialist_id=office.id) }}">{{ office.display_name }}</a></strong>
+                  <strong><a href="{{ url_for('slots.specialist_profile', specialist_id=office.id) }}">{{ office.display_name|specialist_display_name(office.id) }}</a></strong>
                   <p>{{ delivery_labels[office.delivery|default('in_person')] }}</p>
                   {% if office.office_address %}
-                    <p>{% if office.city %}{{ office.city }}, {% endif %}{{ office.office_address }}</p>
+                    <p>{{ office.office_address }}</p>
                     {% if office.office_directions %}<p>{{ office.office_directions }}</p>{% endif %}
                   {% elif office.delivery != 'online' %}
-                    {% if office.city %}<p>{{ office.city }}</p>{% endif %}
                     <p>Няма публикуван адрес на кабинет.</p>
                   {% endif %}
                   {% if office.qualification %}<p>{{ office.qualification }}</p>{% endif %}
                 </div>
                 <div class="dashboard-links">
-                  {% if office.office_address and office.latitude is not none and office.longitude is not none %}
-                    <a href="https://www.openstreetmap.org/?mlat={{ office.latitude }}&amp;mlon={{ office.longitude }}#map=17/{{ office.latitude }}/{{ office.longitude }}" aria-label="Адрес на картата за {{ office.display_name }}">На картата</a>
+                  {% if map_view and office.office_address and office.latitude is not none and office.longitude is not none %}
+                    <a href="https://www.openstreetmap.org/?mlat={{ office.latitude }}&amp;mlon={{ office.longitude }}#map=17/{{ office.latitude }}/{{ office.longitude }}" aria-label="Адрес на картата за {{ office.display_name|specialist_display_name(office.id) }}">На картата</a>
                   {% endif %}
-                  <a href="{{ url_for('slots.dashboard', specialist=office.id, delivery=delivery) }}" aria-label="Свободни часове за {{ office.display_name }}">Свободни часове</a>
+                  <a href="{{ url_for('slots.dashboard', specialist=office.id, delivery=delivery) }}" aria-label="Свободни часове за {{ office.display_name|specialist_display_name(office.id) }}">Изберете час</a>
                 </div>
               </li>
             {% endfor %}

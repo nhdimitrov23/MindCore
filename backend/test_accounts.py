@@ -116,7 +116,7 @@ class AccountTests(unittest.TestCase):
             response = self.client.post("/account", data={
                 "csrf_token": form_token(self.client.get("/login")),
                 "display_name": "Демо терапевт",
-                "city": "Демо град",
+                "city": "Бургас",
                 "office_address": "Демо адрес",
                 "qualification": "Демо квалификация",
                 "latitude": "0",
@@ -142,7 +142,7 @@ class AccountTests(unittest.TestCase):
         lock, update, upsert = connection.execute.call_args_list
         self.assertEqual(lock.args[1], (3, "person"))
         self.assertEqual(update.args[1], ("Демо име", 3))
-        self.assertEqual(upsert.args[1], (3, "Демо град", "", None, None, "", "in_person", ""))
+        self.assertEqual(upsert.args[1], (3, "Бургас", "", None, None, "", "in_person", ""))
 
     def test_login_preserves_slot_filters_on_the_local_dashboard(self):
         with patch("backend.auth.open_session", return_value=secrets.token_urlsafe(32)):

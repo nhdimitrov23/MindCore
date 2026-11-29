@@ -16,7 +16,7 @@
 
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="matching-heading">
         <h1 id="matching-heading">Анонимни заявки</h1>
-        <p>По желание можете да покажете тема на одобрени специалисти и доброволци и да получавате предложения.</p>
+        <p>Опишете с какво търсите помощ. Специалист, който работи по тази тема, може да ви предложи среща.</p>
       </section>
       {% for message in get_flashed_messages(category_filter=['matching']) %}
         <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
@@ -24,28 +24,39 @@
 
       <section class="workspace-section workspace-panel" aria-labelledby="matching-request">
         <h2 id="matching-request">Вашата заявка</h2>
+        {% if error %}<p class="form-error" role="alert" data-form-error tabindex="-1">{{ error }}</p>{% endif %}
         {% if own %}
           <p><strong>{{ topics[own.topic] }}</strong> · Участник #{{ (own.id|string)[:8] }}</p>
-          <p>Темата и този случаен номер са видими в частния списък. След скриване остават достъпни приетите предложения.</p>
+          {% if own.description %}
+            <p class="matching-description">{{ own.description }}</p>
+            <p>Одобрените специалисти виждат темата, описанието и случайния номер. Ако скриете заявката, описанието се изтрива.</p>
+          {% else %}
+            <p>Тази заявка е за ориентиране в платформата. Можете да я скриете и да публикувате заявка за среща със специалист.</p>
+          {% endif %}
           <form method="post" action="{{ url_for('matching.close_request', request_id=own.id) }}" data-pending-message="Скриване…">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="action action-secondary" type="submit">Скрийте заявката</button>
             <span class="form-status" role="status"></span>
           </form>
         {% else %}
-          <p id="matching-privacy">Одобрените специалисти и доброволци виждат само темата и случайния номер на заявката. Можете да я скриете по всяко време.</p>
+          <p id="matching-privacy">Само одобрените специалисти виждат темата и описанието под случаен номер. Можете да скриете заявката по всяко време.</p>
           <form class="form-stack" method="post" action="{{ url_for('matching.publish_request') }}" aria-describedby="matching-privacy" data-pending-message="Показване…">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <label for="matching-topic">С какво искате помощ?</label>
+            <label for="matching-topic">Тема</label>
             <select id="matching-topic" name="topic" required>
               <option value="">Изберете тема</option>
-              {% for key, label in topics.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+              {% for key, label in therapy_topics.items() %}
+                <option value="{{ key }}"{% if values.get('topic') == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
             </select>
+            <label for="matching-description">С какво искате помощ?</label>
+            <textarea id="matching-description" name="description" rows="5" maxlength="1000" aria-describedby="matching-description-hint" required>{{ values.get('description', '') }}</textarea>
+            <p id="matching-description-hint">Опишете накратко какво ви тревожи и каква подкрепа търсите. За теста използвайте измислени данни, без имена, контакти или адреси.</p>
             <label class="form-check" for="matching-consent">
-              <input id="matching-consent" type="checkbox" name="consent" value="yes" required>
-              Искам заявката ми да се вижда в частния списък.
+              <input id="matching-consent" type="checkbox" name="consent" value="yes"{% if values.get('consent') == 'yes' %} checked{% endif %} required>
+              Съгласен/на съм одобрените специалисти да виждат заявката ми.
             </label>
-            <button class="action action-primary" type="submit">Покажете заявката</button>
+            <button class="action action-primary" type="submit">Публикувайте заявката</button>
             <span class="form-status" role="status"></span>
           </form>
         {% endif %}
@@ -66,7 +77,7 @@
                   {% elif not offer.available %}
                     <p>Предложението вече е недостъпно.</p>
                   {% elif offer.provider_kind == 'specialist' %}
-                    <p>Профил на специалиста <a href="{{ url_for('slots.specialist_profile', specialist_id=offer.provider_id) }}">{{ offer.specialist_name }}</a></p>
+                    <p>Профил на специалиста <a href="{{ url_for('slots.specialist_profile', specialist_id=offer.provider_id) }}">{{ offer.specialist_name|specialist_display_name(offer.provider_id) }}</a></p>
                     {% if offer.status == 'accepted' %}
                       <p>Прието. Ако запазите час, специалистът ще види името от профила ви.</p>
                       <p><a href="{{ url_for('slots.dashboard', specialist=offer.provider_id, _anchor='available-heading') }}">Вижте свободните часове</a></p>

@@ -327,11 +327,11 @@ Standard and reduced sessions cost €40 and €20 respectively. The €1 commit
 
 ### Try the support and matching flows
 
-Participants can request a first-session voucher or a discount for a specific course under **Подкрепа според бюджета**. They declare a maximum amount they can afford. An administrator approves or declines the request based on the amount and available funds. Approval reserves support and publishes a private, account-bound code. It expires after 14 days.
+On the session prices page, **Вижте ваучерите и отстъпките** opens financial support. Participants can request a first-session voucher or a discount for a specific course under **Подкрепа според бюджета ви**. They declare a maximum amount they can afford. An administrator approves or declines the request based on the amount and available funds. Approval reserves support and publishes a private, account-bound code. It expires after 14 days.
 
 In local mode, **Дарете** records simulated contributions to the common fund. The admin dashboard shows how much of that fund went to appointments and packages, and lists partnership inquiries from **Партньорства**. On a hosted instance the donation page directs visitors to contact the team for funding arrangements.
 
-From **Анонимни заявки**, participants can share a topic with approved specialists and volunteers. Providers see a random request number. Participants can open an offered specialist’s public profile and accept or dismiss the offer. When an approved volunteer makes an offer, the accepted next step is platform and resource guidance. The booking chat is a separate workflow. Refresh to see new messages.
+The **Каталог на специалистите** lists approved profiles with links to their available hours. Use **Карта** to browse office locations. From **Анонимни заявки**, participants can choose a therapy topic and write a fictional description for the rehearsal. Only approved specialists can see the topic and description under a random request number. Participants can open a specialist’s profile before accepting or dismissing an offer. Closing a request removes its description. The booking chat is a separate workflow. Refresh to see new messages.
 
 ### Jury rehearsal on Arch Linux
 

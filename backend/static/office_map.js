@@ -82,8 +82,8 @@ loadButton.addEventListener("click", async () => {
     mapStatus.textContent = "";
     mapPanel.hidden = false;
     map = createStreetMap(mapPanel, {
-      center: point,
-      zoom: point ? 16 : 7,
+      center: point ?? JSON.parse(mapPanel.dataset.mapCenter),
+      zoom: point ? 16 : 12,
       onTileError: () => {
         mapStatus.textContent = "Част от картата не се зареди. Можете да запазите останалите промени в профила.";
       },

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Ваучери и отстъпки · Dead Air{% endblock %}
+{% block body %}
+  <main class="workspace" data-register="calm">
+    <div class="workspace-content">
+      <header class="workspace-header">
+        <a class="brand" href="{{ url_for('home') }}">Dead Air</a>
+        <a href="{{ url_for('slots.session_choices') }}">Към видовете часове</a>
+      </header>
+      <div id="main-content" class="workspace-intro" tabindex="-1">
+        <h1>Когато цената е пречка</h1>
+        <p>Сумите са предложени, а плащанията са симулирани.</p>
+      </div>
+      <section id="support" class="workspace-section workspace-panel" aria-labelledby="support-heading">
+        <h2 id="support-heading">Ваучери и отстъпки</h2>
+        <dl>
+          <dt><strong>Ваучер за първа среща</strong></dt>
+          <dd>Кандидатствайте за покриване на първата си среща. При одобрен ваучер плащате само {{ voucher_fee|euro }} като ангажимент към часа.</dd>
+          <dt><strong>Отстъпка за пакет</strong></dt>
+          <dd>Ако цената на конкретен пакет с няколко посещения е над бюджета ви, можете да поискате помощ за разликата.</dd>
+        </dl>
+        <p>Екипът разглежда заявките според посочения бюджет и наличните средства.</p>
+        {% if can_sign_in %}
+          <a class="action action-primary" href="{{ url_for('auth.login', continue_to='support') }}">Влезте, за да кандидатствате</a>
+        {% else %}
+          <p>Кандидатства се от профил на участник.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

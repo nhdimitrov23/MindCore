@@ -60,7 +60,7 @@
             <a href="{{ url_for('matching.index') }}">Анонимни заявки</a>
             <a href="{{ url_for('scheduling.index') }}">Заявки за час</a>
             {% if account.role == "person" %}
-              <a href="{{ url_for('slots.therapist_map') }}">Каталог</a>
+              <a href="{{ url_for('slots.specialist_catalog') }}">Каталог</a>
               <a href="{{ url_for('slots.session_choices') }}">Видове часове</a>
               <a href="{{ url_for('community.volunteer') }}">Доброволчество</a>
             {% endif %}
@@ -167,7 +167,7 @@
                 <select id="filter-specialist" name="specialist">
                   <option value="">Всички специалисти</option>
                   {% for therapist in therapists if therapist.id != filter_values.other_than %}
-                    <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name }}{% if therapist.city %} · {{ therapist.city }}{% endif %}</option>
+                    <option value="{{ therapist.id }}"{% if filter_values.specialist == therapist.id %} selected{% endif %}>{{ therapist.display_name|specialist_display_name(therapist.id) }}</option>
                   {% endfor %}
                 </select>
                 <label for="filter-delivery">Формат</label>
@@ -193,7 +193,7 @@
             {% include "appointment_times.html" %}
             {% if selected_therapist %}
               <div class="dashboard-links">
-                <a href="{{ url_for('scheduling.request_time', specialist_id=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time')) }}">Поискайте друг час от {{ selected_therapist.display_name }}</a>
+                <a href="{{ url_for('scheduling.request_time', specialist_id=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time')) }}">Поискайте друг час от {{ selected_therapist.display_name|specialist_display_name(selected_therapist.id) }}</a>
                 <a href="{{ url_for('slots.dashboard', other_than=selected_therapist.id, day=filter_values.get('day'), time=filter_values.get('time'), kind=filter_values.get('kind'), delivery=filter_values.get('delivery'), _anchor='available-heading') }}">Проверете други специалисти</a>
               </div>
             {% endif %}
@@ -206,7 +206,7 @@
                   <li>
                     <div class="slot-content">
                       <strong class="slot-kind">{{ booking_types[slot.kind].label }}</strong>
-                      <p class="slot-specialist">{{ slot.specialist }}</p>
+                      <p class="slot-specialist">{{ slot.specialist|specialist_display_name(slot.specialist_id) }}</p>
                       <p>{{ delivery_labels[slot.delivery] }}{% if slot.delivery == 'in_person' and slot.office_address %} · {{ slot.city }}, {{ slot.office_address }}{% endif %}</p>
                       {% if slot.delivery == 'in_person' and slot.office_directions %}<p>{{ slot.office_directions }}</p>{% endif %}
                       {% if slot.delivery == 'online' and not slot.cancelled_at %}<p>Уговорете връзката в разговора към резервацията.</p>{% endif %}

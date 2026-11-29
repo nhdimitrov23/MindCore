@@ -91,6 +91,7 @@ app.register_blueprint(scheduling.routes)
 app.register_blueprint(matching.routes)
 app.register_blueprint(funding.public_routes)
 app.add_template_global(auth.csrf_token)
+app.add_template_filter(auth.specialist_display_name)
 
 
 @app.template_filter()

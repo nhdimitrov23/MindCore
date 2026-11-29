@@ -17,11 +17,11 @@
       <section class="workspace-intro" id="main-content" tabindex="-1" aria-labelledby="matching-browse-heading">
         <h1 id="matching-browse-heading">Частен списък със заявки</h1>
         {% if kind == 'specialist' %}
-          <p>Предложете на участник да разгледа професионалния ви профил и часовете ви.</p>
+          <p>Прочетете темата и описанието. Предложете среща, ако можете да помогнете в рамките на квалификацията си.</p>
         {% else %}
-          <p>Предложете готови насоки за цените, видовете часове или запазването на час през платформата.</p>
+          <p>Тук можете да предложите насоки по съществуващи заявки за използване на платформата.</p>
         {% endif %}
-        <p>Заявките показват само избрана тема и случаен номер на участника.</p>
+        {% if kind == 'specialist' %}<p>Всяка заявка има случаен номер вместо име и данни от профила.</p>{% endif %}
       </section>
       {% for message in get_flashed_messages(category_filter=['matching']) %}
         <p class="confirmation" role="status" tabindex="-1" data-confirmation>{{ message }}</p>
@@ -36,6 +36,7 @@
                 <div class="slot-content">
                   <h3 id="request-{{ entry.id }}">{{ topics[entry.topic] }}</h3>
                   <p>Участник #{{ (entry.id|string)[:8] }}</p>
+                  {% if entry.description %}<p class="matching-description">{{ entry.description }}</p>{% endif %}
                 </div>
                 {% if entry.offered %}
                   <p>Предложението е изпратено.</p>
@@ -43,7 +44,7 @@
                   <form method="post" action="{{ url_for('matching.send_offer', request_id=entry.id) }}" aria-describedby="request-{{ entry.id }}" data-pending-message="Изпращане…">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="action action-primary" type="submit">
-                      {{ 'Предложете профила си' if kind == 'specialist' else 'Предложете насоки' }}
+                      {{ 'Предложете среща' if kind == 'specialist' else 'Предложете насоки' }}
                     </button>
                     <span class="form-status" role="status"></span>
                   </form>

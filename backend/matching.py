@@ -1,16 +1,32 @@
 """Opt-in anonymous requests and bounded offers from approved providers."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from psycopg.rows import dict_row
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError, field_validator
 
-from backend import auth, db
+from backend import auth, db, localities
 
 routes = Blueprint("matching", __name__, url_prefix="/matching")
+THERAPY_TOPICS = {
+    "depression": "Депресивни състояния и потиснатост",
+    "anxiety": "Тревожност, страхове и паника",
+    "stress": "Стрес и прегаряне",
+    "trauma": "Травма и трудни преживявания",
+    "abuse": "Насилие и злоупотреба",
+    "addiction": "Зависимости",
+    "grief": "Скръб и загуба",
+    "relationships": "Взаимоотношения и семейни трудности",
+    "self_esteem": "Самооценка и увереност",
+    "eating": "Хранене и отношение към тялото",
+    "sleep": "Проблеми със съня",
+    "life_changes": "Житейски промени и адаптация",
+    "other": "Друго",
+}
 TOPICS = {
+    **THERAPY_TOPICS,
     "affordable": "По-достъпен час",
     "booking": "Помощ със запазването на час",
     "options": "Ориентация във видовете часове",
@@ -33,8 +49,23 @@ GUIDANCE = {
 
 class RequestFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    topic: Literal["affordable", "booking", "options"]
+    topic: str
+    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     consent: Literal["yes"]
+
+    @field_validator("topic")
+    @classmethod
+    def check_topic(cls, value):
+        if value not in THERAPY_TOPICS:
+            raise ValueError("Select a therapy topic.")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def check_description(cls, value):
+        if any(ord(character) < 32 and character not in "\t\n\r" for character in value):
+            raise ValueError("Use plain text.")
+        return value
 
 
 class DecisionFields(BaseModel):
@@ -55,7 +86,11 @@ def matching_account():
 
 def active_role(cursor, account_id):
     row = cursor.execute(
-        "SELECT role FROM accounts WHERE id = %s AND status = 'active' FOR SHARE",
+        f"""
+        SELECT a.role FROM accounts AS a LEFT JOIN account_profiles AS p ON p.account_id = a.id
+        WHERE a.id = %s AND a.status = 'active' AND (a.role <> 'specialist' OR ({localities.BURGAS_PROFILE}))
+        FOR SHARE OF a
+        """,
         (account_id,),
     ).fetchone()
     return row["role"] if row else None
@@ -84,13 +119,10 @@ def require_participant(cursor, account_id):
         abort(403, "Това действие изисква активен профил на участник.")
 
 
-def validate_form(model, error):
+def form_fields():
     fields = request.form.to_dict()
     fields.pop("csrf_token", None)
-    try:
-        return model.model_validate(fields)
-    except ValidationError:
-        abort(400, error)
+    return fields
 
 
 @routes.get("")
@@ -100,32 +132,39 @@ def index():
         return redirect(url_for("auth.login"), code=303)
     if account.role == "specialist":
         return redirect(url_for("matching.browse"), code=303)
+    return render_participant(account)
+
+
+def render_participant(account, error=None, values=None, status=200):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         require_participant(cursor, account.id)
         can_offer = provider_kind(cursor, account.id, account.role) is not None
         own = cursor.execute(
-            "SELECT id, topic FROM matching_requests WHERE owner_id = %s AND closed_at IS NULL",
+            "SELECT id, topic, description FROM matching_requests WHERE owner_id = %s AND closed_at IS NULL",
             (account.id,),
         ).fetchone()
         offers = cursor.execute(
-            """
+            f"""
             SELECT o.id, o.status, o.provider_id, o.provider_kind, r.topic,
                    CASE WHEN o.provider_kind = 'specialist' THEN a.display_name END AS specialist_name,
                    a.status = 'active' AND CASE o.provider_kind
-                       WHEN 'specialist' THEN a.role = 'specialist'
+                       WHEN 'specialist' THEN a.role = 'specialist' AND ({localities.BURGAS_PROFILE})
                        WHEN 'volunteer' THEN a.role = 'person' AND COALESCE(v.status = 'approved', false)
                    END AS available
             FROM matching_requests AS r
             JOIN matching_offers AS o ON o.request_id = r.id
             JOIN accounts AS a ON a.id = o.provider_id
+            LEFT JOIN account_profiles AS p ON p.account_id = a.id
             LEFT JOIN volunteer_applications AS v ON v.account_id = a.id
             WHERE r.owner_id = %s AND (r.closed_at IS NULL OR o.status = 'accepted')
             ORDER BY o.created_at, o.id
             """,
             (account.id,),
         ).fetchall()
-    return render_template("matching.html", can_offer=can_offer, own=own, offers=offers,
-                           topics=TOPICS, guidance=GUIDANCE)
+    return render_template(
+        "matching.html", can_offer=can_offer, own=own, offers=offers, topics=TOPICS,
+        therapy_topics=THERAPY_TOPICS, guidance=GUIDANCE, error=error, values=values or {},
+    ), status
 
 
 @routes.get("/requests")
@@ -137,15 +176,16 @@ def browse():
         kind = require_provider(cursor, account.id)
         entries = cursor.execute(
             """
-            SELECT r.id, r.topic, o.id IS NOT NULL AS offered
+            SELECT r.id, r.topic, r.description, o.id IS NOT NULL AS offered
             FROM matching_requests AS r
             JOIN accounts AS owner ON owner.id = r.owner_id
             LEFT JOIN matching_offers AS o ON o.request_id = r.id AND o.provider_id = %(viewer)s
             WHERE r.closed_at IS NULL AND r.owner_id <> %(viewer)s
+              AND (%(kind)s = 'specialist' OR r.description IS NULL)
               AND owner.role = 'person' AND owner.status = 'active'
             ORDER BY r.created_at DESC, r.id
             """,
-            {"viewer": account.id},
+            {"viewer": account.id, "kind": kind},
         ).fetchall()
     return render_template("matching_requests.html", kind=kind, entries=entries, topics=TOPICS)
 
@@ -153,15 +193,23 @@ def browse():
 @routes.post("/requests")
 def publish_request():
     account = auth.require_role("person")
-    fields = validate_form(RequestFields, "Изберете тема и потвърдете, че искате да покажете заявката.")
+    values = form_fields()
+    try:
+        fields = RequestFields.model_validate(values)
+    except ValidationError:
+        return render_participant(
+            account, "Изберете тема, добавете описание до 1000 знака и потвърдете споделянето.",
+            {"topic": values.get("topic", ""), "description": values.get("description", "")[:1000],
+             "consent": values.get("consent", "")}, 400,
+        )
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         require_participant(cursor, account.id)
         created = cursor.execute(
             """
-            INSERT INTO matching_requests (id, owner_id, topic) VALUES (%s, %s, %s)
+            INSERT INTO matching_requests (id, owner_id, topic, description) VALUES (%s, %s, %s, %s)
             ON CONFLICT (owner_id) WHERE closed_at IS NULL DO NOTHING RETURNING id
             """,
-            (uuid4(), account.id, fields.topic),
+            (uuid4(), account.id, fields.topic, fields.description),
         ).fetchone()
         if created is None:
             abort(409, "Вече имате активна заявка. Можете да я скриете, преди да публикувате нова.")
@@ -176,14 +224,14 @@ def close_request(request_id):
         require_participant(cursor, account.id)
         closed = cursor.execute(
             """
-            UPDATE matching_requests SET closed_at = clock_timestamp()
+            UPDATE matching_requests SET closed_at = clock_timestamp(), description = NULL
             WHERE id = %s AND owner_id = %s AND closed_at IS NULL RETURNING id
             """,
             (request_id, account.id),
         ).fetchone()
         if closed is None:
             abort(404)
-    flash("Заявката е скрита от частния списък.", "matching")
+    flash("Заявката е скрита и описанието е изтрито.", "matching")
     return redirect(url_for("matching.index"), code=303)
 
 
@@ -196,10 +244,11 @@ def send_offer(request_id):
             """
             SELECT r.id FROM matching_requests AS r JOIN accounts AS owner ON owner.id = r.owner_id
             WHERE r.id = %s AND r.closed_at IS NULL AND r.owner_id <> %s
+              AND (%s = 'specialist' OR r.description IS NULL)
               AND owner.role = 'person' AND owner.status = 'active'
             FOR SHARE OF r, owner
             """,
-            (request_id, account.id),
+            (request_id, account.id, kind),
         ).fetchone()
         if target is None:
             abort(404)
@@ -219,7 +268,10 @@ def send_offer(request_id):
 @routes.post("/offers/<uuid:offer_id>/decision")
 def decide_offer(offer_id):
     account = auth.require_role("person")
-    fields = validate_form(DecisionFields, "Изберете дали приемате предложението.")
+    try:
+        fields = DecisionFields.model_validate(form_fields())
+    except ValidationError:
+        abort(400, "Изберете дали приемате предложението.")
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         require_participant(cursor, account.id)
         offer = cursor.execute(
