@@ -26,6 +26,7 @@ CONTENT_SECURITY_POLICY = "; ".join((
     "form-action 'self'",
     f"script-src 'self' {LEAFLET_ASSETS}leaflet.js",
     f"style-src 'self' {LEAFLET_ASSETS}leaflet.css",
+    "font-src 'self'",
     f"img-src 'self' data: {LEAFLET_ASSETS}images/ https://tile.openstreetmap.org",
 ))
 

@@ -12,5 +12,6 @@
 | The catalogue and calendar make it possible to compare current openings in one place. | Product functionality. No measured reduction in wait times or price versus outside providers. | Homepage and presentation |
 | €400 opening demo fund, remaining balance, and number of funded bookings | **Simulated.** The opening balance is seeded and the totals are calculated from local fund and ledger records. The sponsor page marks the amounts as illustrative. | Sponsor dashboard and presentation |
 | The €1 contribution is an appointment commitment. | **Proposed**. No evidence yet that it changes attendance. | Checkout and presentation |
+| 112 is the single European emergency number. | [European Commission: 112](https://digital-strategy.ec.europa.eu/en/policies/112) | Homepage footer |
 
 In the presentation, credit the strategy and the municipal listing as public sources for the case. Describe the specialist and sponsor in the demo as fictional. Name providers or funders as participants only after confirmation.

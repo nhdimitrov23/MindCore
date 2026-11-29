@@ -56,6 +56,7 @@ class RequestSecurityTests(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
         self.assertIn("form-action 'self'", response.headers["Content-Security-Policy"])
         self.assertNotIn("unsafe-inline", response.headers["Content-Security-Policy"])
+        self.assertIn("font-src 'self'", response.headers["Content-Security-Policy"])
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(self.client.get("/", base_url="http://different.example").status_code, 400)
