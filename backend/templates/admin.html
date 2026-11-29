@@ -1,9 +1,12 @@
 {% extends "base.html" %}
-{% from "funding_macros.html" import status_label %}
+{% from "funding_macros.html" import status_label, support_budget_summary %}
 {% block title %}Администраторски панел · Mind Core{% endblock %}
 {% block scripts %}
   <script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 {% endblock %}
+{% macro history_time(timestamp, local_time, seconds=true) -%}
+  <time datetime="{{ timestamp.isoformat() }}">{{ local_time.strftime("%d.%m.%Y, %H:%M:%S" if seconds else "%d.%m.%Y, %H:%M") }}</time>
+{%- endmacro %}
 {% macro csrf() %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {% endmacro %}
@@ -53,7 +56,7 @@
         </div>
         <div>
           <dt><a href="#budgets-heading">Свободен примерен бюджет</a></dt>
-          <dd>{{ active_budget|euro }}</dd>
+          <dd>{{ funding_budget.available_cents|euro }}</dd>
         </div>
       </dl>
 
@@ -129,15 +132,14 @@
 
       <section class="workspace-section workspace-panel" aria-labelledby="budgets-heading">
         <h2 id="budgets-heading">Общ бюджет за подкрепа</h2>
-        <p>Свободният бюджет събира общия фонд и вноските на активните спонсори след заделените суми за одобрени заявки. Плащанията са примерни.</p>
+        <p>Общата наличност включва общия фонд и наличността по сметките на активните спонсори. Свободните средства са сумата след приспадане на заделеното за одобрена подкрепа. Плащанията са примерни.</p>
+        {{ support_budget_summary(funding_budget) }}
         <dl class="fund-summary">
-          <div><dt>Наличност от хора и компании</dt><dd>{{ common_fund.balance_cents|euro }}</dd></div>
           <div><dt>Общо получени вноски в общия фонд</dt><dd>{{ common_fund.received_cents|euro }}</dd></div>
           <div><dt>От общия фонд за отделни срещи</dt><dd>{{ common_fund.session_cents|euro }}</dd></div>
           <div><dt>От общия фонд за пакети</dt><dd>{{ common_fund.course_cents|euro }}</dd></div>
         </dl>
-        <details class="admin-details">
-        <summary>Управление на спонсорски профили и отделни вноски</summary>
+        <h3>Спонсорски профили и наличности</h3>
         {% if sponsors %}
           <ul class="slot-list">
             {% for sponsor in sponsors %}
@@ -172,63 +174,58 @@
           <p class="empty-state">Все още няма спонсорски фондове.</p>
         {% endif %}
 
-        <h3>Създайте спонсорски профил</h3>
-        <form class="form-stack" method="post" action="{{ url_for('admin.create_sponsor') }}" data-pending-message="Създаване на профила…">
-          {{ csrf() }}
-          <label for="sponsor-name">Име</label>
-          <input id="sponsor-name" name="display_name" maxlength="100" required>
-          <label for="sponsor-email">Имейл</label>
-          <input id="sponsor-email" name="email" type="email" maxlength="254" required>
-          <label for="sponsor-password">Начална парола</label>
-          <input id="sponsor-password" type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password" aria-describedby="sponsor-password-hint" required>
-          <span class="password-hint" id="sponsor-password-hint">Поне 12 знака.</span>
-          <label for="sponsor-amount">Начален бюджет (€)</label>
-          <input id="sponsor-amount" name="amount" inputmode="decimal" maxlength="11" value="0" required>
-          <button class="action action-primary" type="submit">Създайте профил и бюджет</button>
-          <span class="form-status" role="status"></span>
-        </form>
-
+        <details class="admin-details">
+          <summary>Създайте спонсорски профил</summary>
+          <form class="form-stack" method="post" action="{{ url_for('admin.create_sponsor') }}" data-pending-message="Създаване на профила…">
+            {{ csrf() }}
+            <label for="sponsor-name">Име</label>
+            <input id="sponsor-name" name="display_name" maxlength="100" required>
+            <label for="sponsor-email">Имейл</label>
+            <input id="sponsor-email" name="email" type="email" maxlength="254" required>
+            <label for="sponsor-password">Начална парола</label>
+            <input id="sponsor-password" type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password" aria-describedby="sponsor-password-hint" required>
+            <span class="password-hint" id="sponsor-password-hint">Поне 12 знака.</span>
+            <label for="sponsor-amount">Начален бюджет (€)</label>
+            <input id="sponsor-amount" name="amount" inputmode="decimal" maxlength="11" value="0" required>
+            <button class="action action-primary" type="submit">Създайте профил и бюджет</button>
+            <span class="form-status" role="status"></span>
+          </form>
         </details>
-        <h3>Последна активност във фонда</h3>
+        <h3 id="funding-activity-heading">Последна активност във фонда</h3>
+        <p>Датите и часовете са показани в местно време за България.</p>
         {% if funding_activity %}
           <ul class="slot-list funding-history">
             {% for entry in funding_activity %}
               <li>
                 <div>
                   <strong>{{ entry.sponsor }}</strong>
-                  <p class="slot-time">{{ entry.occurred_at|slot_time }}</p>
+                  <p class="slot-time">{{ history_time(entry.occurred_at, entry.occurred_local) }}</p>
+                  {% if entry.appointment_at %}
+                    <p class="slot-time">Час на срещата: {{ history_time(entry.appointment_at, entry.appointment_local, false) }}</p>
+                  {% elif entry.status == "adjusted" %}
+                    <p>{{ entry.reason }}{% if entry.admin_name %} · {{ entry.admin_name }}{% endif %}</p>
+                    <p class="slot-time">Наличност след промяната {{ entry.balance_after_cents|euro }}</p>
+                  {% endif %}
                 </div>
                 <div class="funding-history-detail">
-                  <span class="funding-state" data-state="{{ entry.status }}">{{ status_label(entry.status) }}</span>
-                  <strong>{% if entry.status in ("credited", "refunded") %}+{% elif entry.status in ("reserved", "course") %}−{% endif %}{{ entry.amount_cents|abs|euro }}</strong>
+                  <span class="funding-state" data-state="{{ entry.status }}">
+                    {%- if entry.status == "credited" -%}
+                      {{ "Дарение в общия фонд" if entry.is_common_fund else "Вноска от спонсор" }}
+                    {%- elif entry.status == "adjusted" -%}
+                      Промяна на бюджета
+                    {%- else -%}
+                      {{ status_label(entry.status) }}
+                    {%- endif -%}
+                  </span>
+                  <strong>{% if entry.amount_cents < 0 %}−{% elif entry.status in ("credited", "refunded", "adjusted") %}+{% endif %}{{ entry.amount_cents|abs|euro }}</strong>
                 </div>
               </li>
             {% endfor %}
           </ul>
         {% else %}
-          <p class="empty-state">Няма записани демонстрационни вноски или разходи за резервации.</p>
+          <p class="empty-state">Няма записана активност във фонда.</p>
         {% endif %}
 
-        <h3>Последни бюджетни промени</h3>
-        {% if adjustments %}
-          <ul class="slot-list">
-            {% for adjustment in adjustments %}
-              <li>
-                <div class="slot-content">
-                  <strong>{{ adjustment.sponsor }}</strong>
-                  <p>{{ adjustment.reason }}</p>
-                  <p class="slot-time">{{ adjustment.created_at|slot_time }} · {{ adjustment.admin_name }}</p>
-                </div>
-                <p>
-                  <strong>{{ "+" if adjustment.delta_cents > 0 else "−" }}{{ adjustment.delta_cents|abs|euro }}</strong>
-                  · Наличност след промяната {{ adjustment.balance_after_cents|euro }}
-                </p>
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="empty-state">Няма записани бюджетни промени.</p>
-        {% endif %}
       </section>
 
       <section class="workspace-section workspace-panel" aria-labelledby="partnerships-heading">

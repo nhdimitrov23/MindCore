@@ -181,12 +181,15 @@ OPEN_SLOT = """
     AND NOT EXISTS (SELECT 1 FROM bookings AS b WHERE b.slot_id = s.id)
 """
 
-FUNDED_SLOT = """
+ELIGIBLE_FUNDS = """
+    FROM sponsor_funds AS f
+    LEFT JOIN accounts AS sponsor ON sponsor.id = f.sponsor_id
+    WHERE f.sponsor_id IS NULL OR (sponsor.role = 'sponsor' AND sponsor.status = 'active')
+"""
+
+FUNDED_SLOT = f"""
     (s.kind <> 'sponsored' OR (
-        SELECT COALESCE(sum(f.balance_cents), 0)
-        FROM sponsor_funds AS f
-        LEFT JOIN accounts AS sponsor ON sponsor.id = f.sponsor_id
-        WHERE f.sponsor_id IS NULL OR (sponsor.role = 'sponsor' AND sponsor.status = 'active')
+        SELECT COALESCE(sum(f.balance_cents), 0) {ELIGIBLE_FUNDS}
     ) >= %(fund_cents)s)
 """
 
@@ -411,28 +414,28 @@ VOUCHER_STILL_ELIGIBLE_FOR_HOLD = """
 """
 
 
+RESERVED_DRAW_BUDGET = f"""
+    SELECT COALESCE(sum(CASE
+        WHEN o.id IS NULL THEN COALESCE(p.support_budget_cents, p.draw_budget_cents)
+        WHEN s.starts_at > clock_timestamp() AND s.cancelled_at IS NULL THEN
+            GREATEST(COALESCE(p.support_budget_cents, p.draw_budget_cents) - COALESCE((
+                SELECT sum(e.amount_cents) FROM funding_entries AS e WHERE e.booking_id = o.booking_id
+            ), 0), 0)
+        ELSE 0
+    END), 0)
+    FROM checkout_promotions AS p JOIN accounts AS a ON a.id = p.person_id
+    LEFT JOIN participant_orders AS o ON o.promotion_id = p.id
+        AND o.status = 'credited' AND o.released_at IS NULL
+    LEFT JOIN slots AS s ON s.id = o.slot_id
+    WHERE COALESCE(p.support_budget_cents, p.draw_budget_cents) IS NOT NULL AND a.status = 'active'
+      AND p.id IS DISTINCT FROM %(excluding)s::bigint AND p.active_until > clock_timestamp()
+      AND {VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
+      AND {course_support.OFFER_COURSE_AVAILABLE}
+"""
+
+
 def reserved_draw_budget(connection, *, excluding=None):
-    return connection.execute(
-        f"""
-        SELECT COALESCE(sum(CASE
-            WHEN o.id IS NULL THEN COALESCE(p.support_budget_cents, p.draw_budget_cents)
-            WHEN s.starts_at > clock_timestamp() AND s.cancelled_at IS NULL THEN
-                GREATEST(COALESCE(p.support_budget_cents, p.draw_budget_cents) - COALESCE((
-                    SELECT sum(e.amount_cents) FROM funding_entries AS e WHERE e.booking_id = o.booking_id
-                ), 0), 0)
-            ELSE 0
-        END), 0)
-        FROM checkout_promotions AS p JOIN accounts AS a ON a.id = p.person_id
-        LEFT JOIN participant_orders AS o ON o.promotion_id = p.id
-            AND o.status = 'credited' AND o.released_at IS NULL
-        LEFT JOIN slots AS s ON s.id = o.slot_id
-        WHERE COALESCE(p.support_budget_cents, p.draw_budget_cents) IS NOT NULL AND a.status = 'active'
-          AND p.id IS DISTINCT FROM %s::bigint AND p.active_until > clock_timestamp()
-          AND {VOUCHER_STILL_ELIGIBLE_FOR_HOLD}
-          AND {course_support.OFFER_COURSE_AVAILABLE}
-        """,
-        (excluding,),
-    ).fetchone()[0]
+    return connection.execute(RESERVED_DRAW_BUDGET, {"excluding": excluding}).fetchone()[0]
 
 
 def debit_sponsor_funds(connection, booking_id, amount_cents, *, course_order_id=None, promotion_id=None):

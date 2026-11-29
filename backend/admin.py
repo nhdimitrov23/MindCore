@@ -22,7 +22,7 @@ from pydantic import (
     field_validator,
 )
 
-from backend import auth, course_refunds, course_support, db, slots
+from backend import auth, course_refunds, course_support, db, slots, support
 from backend.funding import MAX_BALANCE_CENTS, PARTNERSHIP_INTERESTS, AmountFields
 from backend.slots import BOOKING_TYPES
 
@@ -98,6 +98,7 @@ def target_id(value):
 
 def render_dashboard(error=None, status=200):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         upcoming = cursor.execute(
             """
             SELECT b.id, s.starts_at, s.ends_at, s.kind, a.display_name AS specialist
@@ -147,18 +148,6 @@ def render_dashboard(error=None, status=200):
             ORDER BY a.display_name, a.id
             """
         ).fetchall()
-        adjustments = cursor.execute(
-            """
-            SELECT s.display_name AS sponsor, a.display_name AS admin_name,
-                   j.delta_cents, j.balance_after_cents, j.reason, j.created_at
-            FROM sponsor_budget_adjustments AS j
-            JOIN sponsor_funds AS f ON f.id = j.fund_id
-            JOIN accounts AS s ON s.id = f.sponsor_id
-            JOIN accounts AS a ON a.id = j.admin_id
-            ORDER BY j.id DESC
-            LIMIT 20
-            """
-        ).fetchall()
         inquiry_rows = cursor.execute(
             """
             SELECT id, name, email, organization, interest, created_at
@@ -166,11 +155,10 @@ def render_dashboard(error=None, status=200):
             ORDER BY created_at, id LIMIT 50
             """,
         ).fetchall()
-        held_budget = slots.reserved_draw_budget(connection)
+        funding_budget = support.funding_budget(connection)
         common_fund = cursor.execute(
             """
-            SELECT f.balance_cents,
-                   COALESCE((SELECT sum(c.amount_cents) FROM sponsor_contributions AS c
+            SELECT COALESCE((SELECT sum(c.amount_cents) FROM sponsor_contributions AS c
                        WHERE c.fund_id = f.id AND c.status = 'credited'), 0) AS received_cents,
                    COALESCE((SELECT sum(e.amount_cents) FROM funding_entries AS e
                        JOIN bookings AS b ON b.id = e.booking_id JOIN slots AS s ON s.id = b.slot_id
@@ -182,36 +170,44 @@ def render_dashboard(error=None, status=200):
         ).fetchone()
         funding_activity = cursor.execute(
             """
-            SELECT COALESCE(a.display_name, 'Общ фонд') AS sponsor, c.status, c.amount_cents,
-                   COALESCE(c.resolved_at, c.created_at) AS occurred_at
-            FROM sponsor_contributions AS c
-            JOIN sponsor_funds AS f ON f.id = c.fund_id
+            WITH activity AS (
+                SELECT c.fund_id, c.status, c.amount_cents,
+                       COALESCE(c.resolved_at, c.created_at) AS occurred_at,
+                       NULL::timestamptz AS appointment_at, NULL::bigint AS adjustment_id
+                FROM sponsor_contributions AS c
+                UNION ALL
+                SELECT e.fund_id, movement.status, movement.amount_cents, movement.occurred_at, s.starts_at, NULL
+                FROM funding_entries AS e
+                JOIN bookings AS b ON b.id = e.booking_id
+                JOIN slots AS s ON s.id = b.slot_id
+                CROSS JOIN LATERAL (VALUES
+                    (b.created_at, 'reserved', -e.amount_cents),
+                    (s.cancelled_at, 'refunded', e.amount_cents)
+                ) AS movement (occurred_at, status, amount_cents)
+                WHERE movement.occurred_at IS NOT NULL
+                UNION ALL
+                SELECT e.fund_id, 'course', -e.amount_cents, o.created_at, NULL, NULL
+                FROM course_funding_entries AS e
+                JOIN participant_orders AS o ON o.id = e.order_id
+                UNION ALL
+                SELECT e.fund_id, 'refunded', e.amount_cents, r.refunded_at, NULL, NULL
+                FROM course_funding_refunds AS e JOIN course_refunds AS r ON r.order_id = e.order_id
+                UNION ALL
+                SELECT j.fund_id, 'adjusted', j.delta_cents, j.created_at, NULL, j.id
+                FROM sponsor_budget_adjustments AS j
+            )
+            SELECT activity.status, activity.amount_cents, activity.occurred_at, activity.appointment_at,
+                   COALESCE(a.display_name, 'Общ фонд') AS sponsor, f.sponsor_id IS NULL AS is_common_fund,
+                   occurred_at AT TIME ZONE 'Europe/Sofia' AS occurred_local,
+                   appointment_at AT TIME ZONE 'Europe/Sofia' AS appointment_local,
+                   adjustment.reason, adjustment.balance_after_cents, actor.display_name AS admin_name
+            FROM activity
+            JOIN sponsor_funds AS f ON f.id = activity.fund_id
             LEFT JOIN accounts AS a ON a.id = f.sponsor_id
-            UNION ALL
-            SELECT COALESCE(a.display_name, 'Общ фонд'), movement.status, movement.amount_cents, movement.occurred_at
-            FROM funding_entries AS e
-            JOIN bookings AS b ON b.id = e.booking_id
-            JOIN slots AS s ON s.id = b.slot_id
-            JOIN sponsor_funds AS f ON f.id = e.fund_id
-            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
-            CROSS JOIN LATERAL (VALUES
-                (b.created_at, 'reserved', -e.amount_cents),
-                (s.cancelled_at, 'refunded', e.amount_cents)
-            ) AS movement (occurred_at, status, amount_cents)
-            WHERE movement.occurred_at IS NOT NULL
-            UNION ALL
-            SELECT COALESCE(a.display_name, 'Общ фонд'), 'course', -e.amount_cents, o.created_at
-            FROM course_funding_entries AS e
-            JOIN participant_orders AS o ON o.id = e.order_id
-            JOIN sponsor_funds AS f ON f.id = e.fund_id
-            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
-            UNION ALL
-            SELECT COALESCE(a.display_name, 'Общ фонд'), 'refunded', e.amount_cents, r.refunded_at
-            FROM course_funding_refunds AS e JOIN course_refunds AS r ON r.order_id = e.order_id
-            JOIN sponsor_funds AS f ON f.id = e.fund_id
-            LEFT JOIN accounts AS a ON a.id = f.sponsor_id
-            ORDER BY occurred_at DESC, sponsor, status, amount_cents
-            LIMIT 20
+            LEFT JOIN sponsor_budget_adjustments AS adjustment ON adjustment.id = activity.adjustment_id
+            LEFT JOIN accounts AS actor ON actor.id = adjustment.admin_id
+            ORDER BY occurred_at DESC, sponsor, activity.status, amount_cents, adjustment.id DESC
+            LIMIT 40
             """
         ).fetchall()
     return render_template(
@@ -221,15 +217,12 @@ def render_dashboard(error=None, status=200):
         volunteers=volunteers,
         accounts=accounts,
         sponsors=sponsors,
-        adjustments=adjustments,
         funding_activity=funding_activity,
         common_fund=common_fund,
         partnership_inquiries=inquiry_rows,
         partnership_interests=PARTNERSHIP_INTERESTS,
         volunteer_availability=auth.VOLUNTEER_AVAILABILITY,
-        active_budget=common_fund["balance_cents"] + sum(
-            sponsor["balance_cents"] for sponsor in sponsors if sponsor["status"] == "active"
-        ) - held_budget,
+        funding_budget=funding_budget,
         booking_types=BOOKING_TYPES,
         role_labels=ROLE_LABELS,
         delivery_labels=auth.DELIVERY_LABELS,

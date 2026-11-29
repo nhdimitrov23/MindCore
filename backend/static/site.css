@@ -248,6 +248,7 @@ a {
 .workspace h1 {
   font-size: clamp(2rem, 7vw, 4rem);
   margin-block-start: 2rem;
+  overflow-wrap: anywhere;
 }
 
 .workspace h2 {

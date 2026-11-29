@@ -21,3 +21,13 @@
   } %}
   {{ labels[status][1 if language == 'en' else 0] }}
 {%- endmacro %}
+
+{% macro support_budget_summary(budget) -%}
+  <dl class="fund-summary">
+    <div><dt>Общ фонд</dt><dd>{{ budget.common_cents|euro }}</dd></div>
+    <div><dt>Активни спонсорски фондове</dt><dd>{{ budget.sponsor_cents|euro }}</dd></div>
+    <div><dt>Обща наличност</dt><dd>{{ budget.total_cents|euro }}</dd></div>
+    <div><dt>Заделено за подкрепа</dt><dd>{{ budget.held_cents|euro }}</dd></div>
+    <div><dt>Свободни средства</dt><dd>{{ budget.available_cents|euro }}</dd></div>
+  </dl>
+{%- endmacro %}

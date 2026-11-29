@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from secrets import token_hex
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -65,17 +65,38 @@ def course_prices(course):
     return standard, standard - standard * course["discount_percent"] // 100
 
 
+class FundingBudget(NamedTuple):
+    common_cents: int
+    sponsor_cents: int
+    held_cents: int
+
+    @property
+    def total_cents(self):
+        return self.common_cents + self.sponsor_cents
+
+    @property
+    def available_cents(self):
+        return self.total_cents - self.held_cents
+
+
+def funding_budget(connection):
+    """Read the fund balances and holds from the same PostgreSQL snapshot."""
+    row = connection.execute(
+        f"""
+        SELECT COALESCE(sum(f.balance_cents) FILTER (WHERE f.sponsor_id IS NULL), 0),
+               COALESCE(sum(f.balance_cents) FILTER (WHERE f.sponsor_id IS NOT NULL), 0),
+               ({slots.RESERVED_DRAW_BUDGET})
+        {slots.ELIGIBLE_FUNDS}
+        """,
+        {"excluding": None},
+    ).fetchone()
+    return FundingBudget(*map(int, row))
+
+
 def available_budget(connection, *, lock=False):
-    if lock:
-        balance = sum(cents for _, cents in slots.lock_sponsor_funds(connection))
-    else:
-        balance = connection.execute(
-            """
-            SELECT COALESCE(sum(f.balance_cents), 0)
-            FROM sponsor_funds AS f LEFT JOIN accounts AS a ON a.id = f.sponsor_id
-            WHERE f.sponsor_id IS NULL OR (a.role = 'sponsor' AND a.status = 'active')
-            """
-        ).fetchone()[0]
+    if not lock:
+        return funding_budget(connection).available_cents
+    balance = sum(cents for _, cents in slots.lock_sponsor_funds(connection))
     return int(balance - slots.reserved_draw_budget(connection))
 
 

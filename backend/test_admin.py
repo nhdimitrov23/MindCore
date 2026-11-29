@@ -1,3 +1,4 @@
+import re
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,131 @@ class AdminAccessTests(unittest.TestCase):
         with patch("backend.auth.current_account", return_value=auth.Account(1, "Демо", "admin")):
             for path in writes:
                 self.assertEqual(client.post(path).status_code, 400)
+
+
+class AdminFundingSummaryTests(DatabaseTestCase):
+    def test_both_admin_pages_explain_available_budget_from_stored_funds_and_holds(self):
+        email = "budget-admin@mind-core.example"
+        db.create_admin(email, self.demo_password)
+        with db.connect() as connection:
+            connection.execute("UPDATE sponsor_funds SET balance_cents = 2500 WHERE sponsor_id IS NULL")
+            retired, = connection.execute(
+                """
+                INSERT INTO accounts (email, display_name, role, status, password_hash)
+                SELECT 'retired@mind-core.example', 'Бивш спонсор', 'sponsor', 'disabled', password_hash
+                FROM accounts WHERE email = 'sponsor@mind-core.example' RETURNING id
+                """
+            ).fetchone()
+            connection.execute(
+                "INSERT INTO sponsor_funds (sponsor_id, balance_cents) VALUES (%s, 10000)", (retired,)
+            )
+            connection.execute(
+                """
+                INSERT INTO checkout_promotions (
+                    code, person_id, kind, scope, discount_percent, payer, active_until, support_budget_cents
+                )
+                SELECT 'DEMO-HOLD', id, 'voucher', 'session', 100, 'sponsor', now() + interval '1 day', 4000
+                FROM accounts WHERE email = 'person@mind-core.example'
+                """
+            )
+        client = app.test_client()
+        self.assertEqual(client.post("/login", data={
+            "csrf_token": form_token(client.get("/login")), "email": email, "password": self.demo_password,
+        }).status_code, 303)
+        for path in ("/admin", "/admin/checkout"):
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200)
+                page = response.get_data(as_text=True)
+                for label, amount in (
+                    ("Общ фонд", "25"),
+                    ("Активни спонсорски фондове", "400"),
+                    ("Обща наличност", "425"),
+                    ("Заделено за подкрепа", "40"),
+                    ("Свободни средства", "385"),
+                ):
+                    self.assertRegex(page, rf"<dt>{label}</dt>\s*<dd>{amount} €</dd>")
+
+
+class AdminFundingActivityTests(DatabaseTestCase):
+    def test_funding_history_displays_stored_events_and_appointment_in_bulgaria_time(self):
+        email = "timeline-admin@mind-core.example"
+        db.create_admin(email, self.demo_password)
+        with db.connect() as connection:
+            fund_id, = connection.execute("SELECT id FROM sponsor_funds WHERE sponsor_id IS NOT NULL").fetchone()
+            slot_id, = connection.execute(
+                """
+                INSERT INTO slots (specialist_id, starts_at, ends_at, kind, cancelled_at)
+                SELECT id, '2026-12-12 12:00:00+00', '2026-12-12 13:00:00+00', 'standard', '2026-11-29 10:04:43+00'
+                FROM accounts WHERE role = 'specialist' RETURNING id
+                """
+            ).fetchone()
+            booking_id, = connection.execute(
+                """
+                INSERT INTO bookings (slot_id, person_id, person_charge_cents, specialist_payment_cents, created_at)
+                SELECT %s, id, 100, 4000, '2026-11-29 10:04:12+00'
+                FROM accounts WHERE role = 'person' RETURNING id
+                """,
+                (slot_id,),
+            ).fetchone()
+            connection.execute(
+                "INSERT INTO funding_entries (booking_id, fund_id, amount_cents) VALUES (%s, %s, 4000)",
+                (booking_id, fund_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO sponsor_contributions (id, fund_id, amount_cents, status, created_at, resolved_at)
+                VALUES ('0a3b7d5f-7317-4ad3-b37c-da46912265de', %s, 1000, 'credited',
+                        '2026-07-12 23:57:00+00', '2026-07-12 23:59:53+00')
+                """,
+                (fund_id,),
+            )
+            connection.execute(
+                """
+                INSERT INTO sponsor_contributions (id, fund_id, amount_cents, status, created_at, resolved_at)
+                SELECT 'a77907e9-04f9-4e5c-ae84-8cff157fe3ec', id, 2500, 'credited',
+                       '2026-11-29 09:57:00+00', '2026-11-29 09:58:01+00'
+                FROM sponsor_funds WHERE sponsor_id IS NULL
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO sponsor_budget_adjustments
+                    (fund_id, admin_id, delta_cents, balance_after_cents, reason, created_at)
+                SELECT %s, id, 150000, 150000, 'Начален бюджет', '2026-11-29 09:59:22+00'
+                FROM accounts WHERE email = %s
+                """,
+                (fund_id, email),
+            )
+        client = app.test_client()
+        self.assertEqual(client.post("/login", data={
+            "csrf_token": form_token(client.get("/login")), "email": email, "password": self.demo_password,
+        }).status_code, 303)
+        response = client.get("/admin")
+        self.assertEqual(response.status_code, 200)
+        page = response.get_data(as_text=True)
+        history = page.split('id="funding-activity-heading"', 1)[1].split("</section>", 1)[0]
+        for label, amount in (
+            ("Вноска от спонсор", "+10 €"),
+            ("Дарение в общия фонд", "+25 €"),
+            ("Промяна на бюджета", "+1500 €"),
+        ):
+            self.assertRegex(history, rf"{label}</span>\s*<strong>{re.escape(amount)}</strong>")
+        self.assertIn("Начален бюджет", history)
+        def times(markup):
+            return [
+                (datetime.fromisoformat(timestamp).astimezone(UTC), label)
+                for timestamp, label in re.findall(r'<time datetime="([^"]+)">([^<]+)</time>', markup)
+            ]
+
+        appointment = (datetime(2026, 12, 12, 12, tzinfo=UTC), "12.12.2026, 14:00")
+        self.assertEqual(times(history), [
+            (datetime(2026, 11, 29, 10, 4, 43, tzinfo=UTC), "29.11.2026, 12:04:43"), appointment,
+            (datetime(2026, 11, 29, 10, 4, 12, tzinfo=UTC), "29.11.2026, 12:04:12"), appointment,
+            (datetime(2026, 11, 29, 9, 59, 22, tzinfo=UTC), "29.11.2026, 11:59:22"),
+            (datetime(2026, 11, 29, 9, 58, 1, tzinfo=UTC), "29.11.2026, 11:58:01"),
+            (datetime(2026, 7, 12, 23, 59, 53, tzinfo=UTC), "13.07.2026, 02:59:53"),
+        ])
 
 
 class AdminDatabaseTests(DatabaseTestCase):

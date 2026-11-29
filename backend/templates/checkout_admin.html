@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "funding_macros.html" import support_budget_summary %}
 {% block title %}Подкрепа, кодове и пакети · Mind Core{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='forms.js') }}" defer></script>{% endblock %}
 {% block body %}
@@ -11,7 +12,7 @@
     {% if error %}<p class="form-error" role="alert" data-confirmation tabindex="-1">{{ error }}</p>{% endif %}
     <section id="support-queue" class="workspace-section workspace-panel" aria-labelledby="support-queue-heading">
       <h2 id="support-queue-heading">Заявки за подкрепа</h2>
-      <p>Свободни средства в демо фонда <strong>{{ available_budget|euro }}</strong></p>
+      {{ support_budget_summary(funding_budget) }}
       {% if support_queue %}
         <ul class="slot-list">
           {% for item in support_queue %}
@@ -23,7 +24,7 @@
               </div>
               <form method="post" action="{{ url_for('checkout.review_support', request_id=item.id) }}" class="dashboard-links">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {% if item.required_cents <= available_budget %}
+                {% if item.required_cents <= funding_budget.available_cents %}
                   <button class="action action-primary" type="submit" name="decision" value="approve">Одобрете и издайте код</button>
                 {% else %}
                   <span>Недостатъчно средства</span>

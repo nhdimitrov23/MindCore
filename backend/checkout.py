@@ -511,6 +511,7 @@ def receipt(order_id):
 
 def render_admin_offers(error=None, status=200):
     with db.connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         specialists = cursor.execute(
             "SELECT id, display_name FROM accounts WHERE role = 'specialist' AND status = 'active' ORDER BY display_name"
         ).fetchall()
@@ -532,7 +533,7 @@ def render_admin_offers(error=None, status=200):
             ORDER BY r.submitted_at, r.id
             """
         ).fetchall()
-        available_budget = support.available_budget(connection)
+        funding_budget = support.funding_budget(connection)
         for item in support_queue:
             item["required_cents"] = (
                 max(0, support.course_prices(item)[1] - item["budget_cents"])
@@ -540,7 +541,7 @@ def render_admin_offers(error=None, status=200):
             )
     return render_template(
         "checkout_admin.html", specialists=specialists, offers=offers, courses=course_list, error=error,
-        support_queue=support_queue, available_budget=available_budget,
+        support_queue=support_queue, funding_budget=funding_budget,
     ), status
 
 
